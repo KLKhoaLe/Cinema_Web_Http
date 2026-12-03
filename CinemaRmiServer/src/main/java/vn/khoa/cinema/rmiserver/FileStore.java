@@ -39,18 +39,24 @@ final class FileStore implements AutoCloseable {
                             ObjectInputFilter.Config.createFilter(
                                     "maxdepth=30;maxrefs=1000000;maxbytes=50000000;vn.khoa.cinema.**;java.base/*;!*"));
                     state = (State) input.readObject();
+                } catch (InvalidClassException e) {
+                    System.out.println("[RMI] Cập nhật định dạng dữ liệu mới (thêm phân quyền admin).");
+                    commit(SeedData.create(clock));
                 } catch (ClassNotFoundException | ClassCastException e) {
                     throw new IOException("File dữ liệu không hợp lệ.", e);
                 }
             } else commit(SeedData.create(clock));
-            // Mỗi lần khởi động bổ sung lịch 7 ngày tới, giữ nguyên vé và lịch cũ.
+            // Mỗi lần khởi động bổ sung lịch 7 ngày tới và tài khoản admin mặc định nếu chưa có.
             State fresh = SeedData.create(clock);
             var shows = new java.util.HashMap<>(state.shows());
             fresh.shows().forEach(shows::putIfAbsent);
-            if (shows.size() != state.shows().size())
+            var users = new java.util.HashMap<>(state.users());
+            if (!users.containsKey("admin") && fresh.users().containsKey("admin"))
+                users.put("admin", fresh.users().get("admin"));
+            if (shows.size() != state.shows().size() || users.size() != state.users().size())
                 commit(
                         new State(
-                                state.users(),
+                                users,
                                 state.movies(),
                                 shows,
                                 state.bookings(),

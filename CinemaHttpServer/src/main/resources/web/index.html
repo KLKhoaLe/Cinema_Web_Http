@@ -22,7 +22,7 @@
       <label>Tên đăng nhập<input name="username" autocomplete="username" required></label>
       <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
       <button class="btn primary" type="submit">Đăng nhập</button>
-      <p class="hint">Tài khoản demo: <b>khoa / Khoa@123</b> · <b>linh / Linh@123</b></p>
+      <p class="hint">Tài khoản demo: <b>khoa / Khoa@123</b> · <b>linh / Linh@123</b> · <b>admin / Admin@123</b> (Admin)</p>
     </form>
 
     <form id="registerForm" class="form hidden">
@@ -45,6 +45,7 @@
     <nav>
       <button type="button" class="btn nav active" data-view="booking">Đặt vé</button>
       <button type="button" class="btn nav" data-view="tickets">Vé của tôi</button>
+      <button type="button" class="btn nav hidden" id="adminNavBtn" data-view="admin">Quản trị</button>
     </nav>
     <div class="user">
       <span id="userName"></span>
@@ -99,6 +100,67 @@
   <main id="ticketsView" class="tickets hidden">
     <h2>Vé của tôi</h2>
     <div id="ticketList" class="ticket-list"></div>
+  </main>
+
+  <!-- Quản trị (Admin) -->
+  <main id="adminView" class="admin hidden">
+    <div class="admin-head">
+      <h2>Bảng điều khiển quản trị</h2>
+      <div class="admin-tabs">
+        <button type="button" class="btn admin-tab active" data-atab="movies">Phim</button>
+        <button type="button" class="btn admin-tab" data-atab="shows">Suất chiếu</button>
+        <button type="button" class="btn admin-tab" data-atab="bookings">Tất cả vé</button>
+      </div>
+    </div>
+
+    <div id="adminStats" class="stats-grid"></div>
+
+    <!-- Tab Phim -->
+    <section id="adminMoviesTab" class="admin-section">
+      <form id="addMovieForm" class="panel admin-form">
+        <h3>Thêm phim mới</h3>
+        <div class="form-grid">
+          <label>Tên phim<input name="title" maxlength="100" required></label>
+          <label>Thể loại<input name="genre" maxlength="40" required></label>
+          <label>Thời lượng (phút)<input name="minutes" type="number" min="1" max="600" value="110" required></label>
+          <label>Phân loại
+            <select name="rating" class="input" style="margin:0">
+              <option value="P">P</option>
+              <option value="K">K</option>
+              <option value="T13" selected>T13</option>
+              <option value="T16">T16</option>
+              <option value="T18">T18</option>
+            </select>
+          </label>
+          <label>Màu poster<input name="color" type="color" value="#3B6869" style="height:40px;padding:4px"></label>
+          <label class="full">Mô tả<input name="description" maxlength="500" placeholder="Tóm tắt nội dung phim..."></label>
+        </div>
+        <button class="btn primary" type="submit">Thêm phim</button>
+      </form>
+      <div id="adminMovieList" class="admin-list"></div>
+    </section>
+
+    <!-- Tab Suất chiếu -->
+    <section id="adminShowsTab" class="admin-section hidden">
+      <form id="addShowForm" class="panel admin-form">
+        <h3>Thêm suất chiếu mới</h3>
+        <div class="form-grid">
+          <label>Phim<select name="movieId" id="adminShowMovie" class="input" style="margin:0" required></select></label>
+          <label>Phòng<input name="room" maxlength="30" value="Phòng 01" required></label>
+          <label>Thời gian chiếu<input name="startsAt" type="datetime-local" required></label>
+          <label>Giá vé (đ)<input name="price" type="number" min="1000" step="1000" value="80000" required></label>
+          <label>Số hàng ghế<input name="rows" type="number" min="1" max="15" value="6" required></label>
+          <label>Số cột ghế<input name="columns" type="number" min="1" max="20" value="8" required></label>
+        </div>
+        <button class="btn primary" type="submit">Thêm suất chiếu</button>
+      </form>
+      <div id="adminShowList" class="admin-list"></div>
+    </section>
+
+    <!-- Tab Tất cả vé -->
+    <section id="adminBookingsTab" class="admin-section hidden">
+      <div id="adminBookingList" class="ticket-list"></div>
+    </section>
   </main>
 
   <footer class="foot">

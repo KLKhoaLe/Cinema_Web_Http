@@ -30,7 +30,15 @@ public final class Models {
             long price)
             implements Serializable {}
 
-    public record Session(String token, String username, String displayName)
+    public record Session(String token, String username, String displayName, boolean admin)
+            implements Serializable {}
+
+    public record AdminStats(
+            int movieCount,
+            int showtimeCount,
+            int activeBookingCount,
+            int cancelledBookingCount,
+            long totalRevenue)
             implements Serializable {}
 
     public record SeatMap(Showtime showtime, Set<String> booked, long revision)

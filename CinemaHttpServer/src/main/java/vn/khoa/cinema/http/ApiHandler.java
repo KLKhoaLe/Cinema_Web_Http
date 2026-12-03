@@ -7,6 +7,8 @@ import vn.khoa.cinema.common.Models.*;
 
 import java.io.IOException;
 import java.rmi.RemoteException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 /**
@@ -74,13 +76,73 @@ final class ApiHandler implements HttpHandler {
                                 rmi.call(r -> r.myBookings(token)).stream().map(Json::booking).toList();
                         case "POST /api/cancel" ->
                                 Json.booking(rmi.call(r -> r.cancel(token, p.get("bookingId"))));
+                        case "GET /api/admin/stats" ->
+                                Json.adminStats(rmi.call(r -> r.adminStats(token)));
+                        case "POST /api/admin/movies/add" -> {
+                            int minutes = parseInt(p.get("minutes"), "Thời lượng phim không hợp lệ.");
+                            yield Json.movie(
+                                    rmi.call(
+                                            r ->
+                                                    r.addMovie(
+                                                            token,
+                                                            p.get("title"),
+                                                            p.get("genre"),
+                                                            minutes,
+                                                            p.get("rating"),
+                                                            p.get("description"),
+                                                            p.get("color"))));
+                        }
+                        case "POST /api/admin/movies/delete" -> {
+                            rmi.call(
+                                    r -> {
+                                        r.deleteMovie(token, p.get("movieId"));
+                                        return null;
+                                    });
+                            yield Json.obj("ok", true);
+                        }
+                        case "POST /api/admin/showtimes/add" -> {
+                            LocalDateTime startsAt = parseDateTime(p.get("startsAt"));
+                            int rows = parseInt(p.get("rows"), "Số hàng ghế không hợp lệ.");
+                            int cols = parseInt(p.get("columns"), "Số cột ghế không hợp lệ.");
+                            long price = parseLong(p.get("price"), "Giá vé không hợp lệ.");
+                            yield Json.show(
+                                    rmi.call(
+                                            r ->
+                                                    r.addShowtime(
+                                                            token,
+                                                            p.get("movieId"),
+                                                            p.get("room"),
+                                                            startsAt,
+                                                            rows,
+                                                            cols,
+                                                            price)));
+                        }
+                        case "POST /api/admin/showtimes/delete" -> {
+                            rmi.call(
+                                    r -> {
+                                        r.deleteShowtime(token, p.get("showtimeId"));
+                                        return null;
+                                    });
+                            yield Json.obj("ok", true);
+                        }
+                        case "GET /api/admin/bookings" ->
+                                rmi.call(r -> r.allBookings(token)).stream().map(Json::booking).toList();
+                        case "POST /api/admin/bookings/cancel" ->
+                                Json.booking(rmi.call(r -> r.adminCancel(token, p.get("bookingId"))));
                         default -> null;
                     };
             if (result == null && !route.equals("POST /api/logout"))
                 HttpUtil.json(ex, 404, error("NOT_FOUND", "Không có API " + route));
             else HttpUtil.json(ex, 200, result);
         } catch (CinemaException e) {
-            int status = e.code().equals("AUTH") ? 401 : e.code().equals("SEAT_TAKEN") ? 409 : 400;
+            int status =
+                    switch (e.code()) {
+                        case "AUTH" -> 401;
+                        case "FORBIDDEN" -> 403;
+                        case "SEAT_TAKEN", "CONFLICT", "IN_USE" -> 409;
+                        case "NOT_FOUND" -> 404;
+                        default -> 400;
+                    };
             if (status == 401) HttpUtil.setToken(ex, null);
             HttpUtil.json(ex, status, error(e.code(), e.getMessage()));
         } catch (RemoteException e) {
@@ -97,6 +159,30 @@ final class ApiHandler implements HttpHandler {
         String origin = ex.getRequestHeaders().getFirst("Origin");
         String host = ex.getRequestHeaders().getFirst("Host");
         return origin == null || host == null || origin.equals("http://" + host);
+    }
+
+    private static int parseInt(String raw, String msg) throws CinemaException {
+        try {
+            return Integer.parseInt(raw == null ? "" : raw.trim());
+        } catch (NumberFormatException e) {
+            throw new CinemaException("VALIDATION", msg);
+        }
+    }
+
+    private static long parseLong(String raw, String msg) throws CinemaException {
+        try {
+            return Long.parseLong(raw == null ? "" : raw.trim());
+        } catch (NumberFormatException e) {
+            throw new CinemaException("VALIDATION", msg);
+        }
+    }
+
+    private static LocalDateTime parseDateTime(String raw) throws CinemaException {
+        try {
+            return LocalDateTime.parse(raw == null ? "" : raw.trim());
+        } catch (DateTimeParseException e) {
+            throw new CinemaException("VALIDATION", "Thời gian chiếu không hợp lệ.");
+        }
     }
 
     private static Object error(String code, String message) {

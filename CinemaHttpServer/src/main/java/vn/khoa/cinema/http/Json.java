@@ -15,7 +15,16 @@ final class Json {
     }
 
     static Object session(Session s) {
-        return obj("username", s.username(), "displayName", s.displayName());
+        return obj("username", s.username(), "displayName", s.displayName(), "admin", s.admin());
+    }
+
+    static Object adminStats(AdminStats s) {
+        return obj(
+                "movieCount", s.movieCount(),
+                "showtimeCount", s.showtimeCount(),
+                "activeBookingCount", s.activeBookingCount(),
+                "cancelledBookingCount", s.cancelledBookingCount(),
+                "totalRevenue", s.totalRevenue());
     }
 
     static Object movie(Movie m) {
@@ -39,7 +48,8 @@ final class Json {
 
     static Object booking(Booking b) {
         return obj(
-                "id", b.id(), "showtimeId", b.showtimeId(), "seats", b.seats(), "total", b.total(),
+                "id", b.id(), "username", b.username(), "showtimeId", b.showtimeId(),
+                "seats", b.seats(), "total", b.total(),
                 "createdAt", b.createdAt().toString(), "cancelled", b.cancelled());
     }
 
