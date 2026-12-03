@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cinema • Đặt vé</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- ============ ĐĂNG NHẬP / ĐĂNG KÝ ============ -->
+<section id="auth" class="auth hidden">
+  <div class="auth-card">
+    <div class="brand">CINEMA <span>/</span></div>
+    <p class="muted">Một buổi xem phim bắt đầu từ đây.</p>
+    <div class="tabs">
+      <button type="button" class="tab active" data-tab="login">Đăng nhập</button>
+      <button type="button" class="tab" data-tab="register">Đăng ký</button>
+    </div>
+
+    <form id="loginForm" class="form">
+      <label>Tên đăng nhập<input name="username" autocomplete="username" required></label>
+      <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary" type="submit">Đăng nhập</button>
+      <p class="hint">Tài khoản demo: <b>khoa / Khoa@123</b> · <b>linh / Linh@123</b></p>
+    </form>
+
+    <form id="registerForm" class="form hidden">
+      <label>Họ tên<input name="displayName" maxlength="60" required></label>
+      <label>Tên đăng nhập<input name="username" maxlength="24" autocomplete="username" required></label>
+      <label>Mật khẩu (8–72 ký tự)<input name="password" type="password" autocomplete="new-password" required></label>
+      <button class="btn primary" type="submit">Tạo tài khoản</button>
+    </form>
+    <p id="authError" class="error"></p>
+  </div>
+</section>
+
+<!-- ============ ỨNG DỤNG ============ -->
+<section id="app" class="app hidden">
+  <header class="top">
+    <div>
+      <div class="brand">CINEMA <span>/</span></div>
+      <div class="muted small">Một buổi xem phim bắt đầu từ đây.</div>
+    </div>
+    <nav>
+      <button type="button" class="btn nav active" data-view="booking">Đặt vé</button>
+      <button type="button" class="btn nav" data-view="tickets">Vé của tôi</button>
+    </nav>
+    <div class="user">
+      <span id="userName"></span>
+      <button type="button" id="logoutBtn" class="btn">Đăng xuất</button>
+    </div>
+  </header>
+
+  <!-- Đặt vé -->
+  <main id="bookingView" class="booking">
+    <aside class="side">
+      <h2>Đang chiếu</h2>
+      <input id="search" class="input" placeholder="Tìm tên phim hoặc thể loại...">
+      <select id="dateSelect" class="input"></select>
+      <div id="movieList" class="movie-list"></div>
+    </aside>
+
+    <div class="content">
+      <div id="emptyPick" class="panel empty">Chọn một phim ở bên trái để xem suất chiếu.</div>
+
+      <div id="movieDetail" class="panel hidden">
+        <div class="eyebrow">LỰA CHỌN CỦA BẠN</div>
+        <h1 id="mTitle"></h1>
+        <div id="mMeta" class="muted"></div>
+        <p id="mDesc" class="desc"></p>
+        <div id="showList" class="show-list"></div>
+      </div>
+
+      <div id="seatPanel" class="panel hidden">
+        <div class="screen"></div>
+        <div class="screen-label">MÀN HÌNH</div>
+        <div id="seatGrid" class="seat-grid"></div>
+        <div class="legend">
+          <span><i class="dot"></i>Còn trống</span>
+          <span><i class="dot sel"></i>Đang chọn</span>
+          <span><i class="dot taken"></i>Đã đặt</span>
+        </div>
+        <div id="showInfo" class="muted small"></div>
+      </div>
+
+      <div id="summary" class="panel summary hidden">
+        <div>
+          <div id="sumSeats">Ghế: —</div>
+          <div id="sumTotal" class="total">0 đ</div>
+          <div class="muted small">Tối đa 6 ghế / đơn. Chọn ghế chưa phải giữ ghế.</div>
+        </div>
+        <button type="button" id="bookBtn" class="btn primary big" disabled>Xác nhận đặt vé</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Vé của tôi -->
+  <main id="ticketsView" class="tickets hidden">
+    <h2>Vé của tôi</h2>
+    <div id="ticketList" class="ticket-list"></div>
+  </main>
+
+  <footer class="foot">
+    <span id="syncInfo" class="sync"></span>
+    <span class="muted">Bản mô phỏng • Không thu tiền • Hủy trước giờ chiếu hơn 30 phút</span>
+  </footer>
+</section>
+
+<div id="toast" class="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>
