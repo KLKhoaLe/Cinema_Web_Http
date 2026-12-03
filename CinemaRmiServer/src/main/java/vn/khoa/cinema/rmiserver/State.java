@@ -24,6 +24,14 @@ record State(
         return new State(updated, movies, shows, bookings, revision);
     }
 
+    State withMovies(Map<String, Movie> updated) {
+        return new State(users, updated, shows, bookings, revision + 1);
+    }
+
+    State withShows(Map<String, Showtime> updated) {
+        return new State(users, movies, updated, bookings, revision + 1);
+    }
+
     State withBookings(Map<String, Booking> updated) {
         return new State(users, movies, shows, updated, revision + 1);
     }

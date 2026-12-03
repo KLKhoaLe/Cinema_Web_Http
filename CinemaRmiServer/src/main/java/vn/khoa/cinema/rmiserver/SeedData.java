@@ -90,8 +90,9 @@ final class SeedData {
                                     price));
                 }
         Map<String, User> users = new HashMap<>();
-        users.put("khoa", new User("khoa", "Lê Văn Khoa", PasswordHasher.hash("Khoa@123")));
-        users.put("linh", new User("linh", "Nguyễn Linh", PasswordHasher.hash("Linh@123")));
+        users.put("khoa", new User("khoa", "Lê Văn Khoa", PasswordHasher.hash("Khoa@123"), false));
+        users.put("linh", new User("linh", "Nguyễn Linh", PasswordHasher.hash("Linh@123"), false));
+        users.put("admin", new User("admin", "Quản trị viên", PasswordHasher.hash("Admin@123"), true));
         Map<String, Booking> bookings = new HashMap<>();
         int index = 0;
         for (Showtime show : shows.values()) {
