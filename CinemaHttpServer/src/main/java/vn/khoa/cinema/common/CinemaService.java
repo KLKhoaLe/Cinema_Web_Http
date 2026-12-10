@@ -52,10 +52,32 @@ public interface CinemaService extends Remote {
             String color)
             throws RemoteException, CinemaException;
 
+    Movie updateMovie(
+            String token,
+            String movieId,
+            String title,
+            String genre,
+            int minutes,
+            String rating,
+            String description,
+            String color)
+            throws RemoteException, CinemaException;
+
     void deleteMovie(String token, String movieId) throws RemoteException, CinemaException;
 
     Showtime addShowtime(
             String token,
+            String movieId,
+            String room,
+            LocalDateTime startsAt,
+            int rows,
+            int columns,
+            long price)
+            throws RemoteException, CinemaException;
+
+    Showtime updateShowtime(
+            String token,
+            String showtimeId,
             String movieId,
             String room,
             LocalDateTime startsAt,
