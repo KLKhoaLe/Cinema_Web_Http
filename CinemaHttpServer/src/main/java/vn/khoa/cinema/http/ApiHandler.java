@@ -92,6 +92,21 @@ final class ApiHandler implements HttpHandler {
                                                             p.get("description"),
                                                             p.get("color"))));
                         }
+                        case "POST /api/admin/movies/update" -> {
+                            int minutes = parseInt(p.get("minutes"), "Thời lượng phim không hợp lệ.");
+                            yield Json.movie(
+                                    rmi.call(
+                                            r ->
+                                                    r.updateMovie(
+                                                            token,
+                                                            p.get("movieId"),
+                                                            p.get("title"),
+                                                            p.get("genre"),
+                                                            minutes,
+                                                            p.get("rating"),
+                                                            p.get("description"),
+                                                            p.get("color"))));
+                        }
                         case "POST /api/admin/movies/delete" -> {
                             rmi.call(
                                     r -> {
@@ -110,6 +125,24 @@ final class ApiHandler implements HttpHandler {
                                             r ->
                                                     r.addShowtime(
                                                             token,
+                                                            p.get("movieId"),
+                                                            p.get("room"),
+                                                            startsAt,
+                                                            rows,
+                                                            cols,
+                                                            price)));
+                        }
+                        case "POST /api/admin/showtimes/update" -> {
+                            LocalDateTime startsAt = parseDateTime(p.get("startsAt"));
+                            int rows = parseInt(p.get("rows"), "Số hàng ghế không hợp lệ.");
+                            int cols = parseInt(p.get("columns"), "Số cột ghế không hợp lệ.");
+                            long price = parseLong(p.get("price"), "Giá vé không hợp lệ.");
+                            yield Json.show(
+                                    rmi.call(
+                                            r ->
+                                                    r.updateShowtime(
+                                                            token,
+                                                            p.get("showtimeId"),
                                                             p.get("movieId"),
                                                             p.get("room"),
                                                             startsAt,

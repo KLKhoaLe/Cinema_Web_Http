@@ -371,8 +371,27 @@ function renderAdminMovies() {
           <div class="muted small">${esc(m.genre)} • ${m.minutes} phút • ${esc(m.rating)}</div>
         </div>
       </div>
-      <button type="button" class="btn danger" data-del-movie="${esc(m.id)}">Xóa phim</button>
+      <div class="actions">
+        <button type="button" class="btn" data-edit-movie="${esc(m.id)}">Sửa</button>
+        <button type="button" class="btn danger" data-del-movie="${esc(m.id)}">Xóa phim</button>
+      </div>
     </div>`).join("") : `<div class="panel empty">Chưa có phim nào.</div>`;
+  $("adminMovieList").querySelectorAll("[data-edit-movie]").forEach((btn) => btn.addEventListener("click", () => {
+    const m = state.movies.get(btn.dataset.editMovie);
+    if (!m) return;
+    const f = $("addMovieForm");
+    f.movieId.value = m.id;
+    f.title.value = m.title;
+    f.genre.value = m.genre;
+    f.minutes.value = m.minutes;
+    f.rating.value = m.rating;
+    f.color.value = m.color;
+    f.description.value = m.description || "";
+    $("movieFormTitle").textContent = `Sửa phim (${m.id})`;
+    $("movieFormSubmit").textContent = "Lưu thay đổi";
+    $("movieFormCancel").classList.remove("hidden");
+    f.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }));
   $("adminMovieList").querySelectorAll("[data-del-movie]").forEach((btn) => btn.addEventListener("click", async () => {
     if (!confirm(`Xóa phim ${btn.dataset.delMovie}?`)) return;
     btn.disabled = true;
@@ -395,9 +414,28 @@ function renderAdminShows() {
         <b>${esc(m ? m.title : s.movieId)}</b> <span class="muted small">(${esc(s.id)})</span>
         <div class="muted small">${dayLabel(dateKey(s.startsAt))} • ${hhmm(s.startsAt)} • ${esc(s.room)} • ${s.rows}x${s.columns} ghế • ${money(s.price)}</div>
       </div>
-      <button type="button" class="btn danger" data-del-show="${esc(s.id)}">Xóa suất</button>
+      <div class="actions">
+        <button type="button" class="btn" data-edit-show="${esc(s.id)}">Sửa</button>
+        <button type="button" class="btn danger" data-del-show="${esc(s.id)}">Xóa suất</button>
+      </div>
     </div>`;
   }).join("") : `<div class="panel empty">Chưa có suất chiếu nào.</div>`;
+  $("adminShowList").querySelectorAll("[data-edit-show]").forEach((btn) => btn.addEventListener("click", () => {
+    const s = state.shows.find((x) => x.id === btn.dataset.editShow);
+    if (!s) return;
+    const f = $("addShowForm");
+    f.showtimeId.value = s.id;
+    f.movieId.value = s.movieId;
+    f.room.value = s.room;
+    f.startsAt.value = s.startsAt.slice(0, 16);
+    f.price.value = s.price;
+    f.rows.value = s.rows;
+    f.columns.value = s.columns;
+    $("showFormTitle").textContent = `Sửa suất chiếu (${s.id})`;
+    $("showFormSubmit").textContent = "Lưu thay đổi";
+    $("showFormCancel").classList.remove("hidden");
+    f.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }));
   $("adminShowList").querySelectorAll("[data-del-show]").forEach((btn) => btn.addEventListener("click", async () => {
     if (!confirm(`Xóa suất chiếu ${btn.dataset.delShow}?`)) return;
     btn.disabled = true;
@@ -455,14 +493,37 @@ async function refreshAfterAdminChange() {
   renderDetail();
 }
 
+function resetMovieForm() {
+  const f = $("addMovieForm");
+  f.reset();
+  f.movieId.value = "";
+  $("movieFormTitle").textContent = "Thêm phim mới";
+  $("movieFormSubmit").textContent = "Thêm phim";
+  $("movieFormCancel").classList.add("hidden");
+}
+
+function resetShowForm() {
+  const f = $("addShowForm");
+  f.reset();
+  f.showtimeId.value = "";
+  $("showFormTitle").textContent = "Thêm suất chiếu mới";
+  $("showFormSubmit").textContent = "Thêm suất chiếu";
+  $("showFormCancel").classList.add("hidden");
+}
+
+$("movieFormCancel").addEventListener("click", resetMovieForm);
+$("showFormCancel").addEventListener("click", resetShowForm);
+
 $("addMovieForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = e.target.querySelector("button[type=submit]");
+  const btn = $("movieFormSubmit");
   btn.disabled = true;
   try {
-    await api("/api/admin/movies/add", Object.fromEntries(new FormData(e.target)));
-    e.target.reset();
-    toast("Đã thêm phim mới.");
+    const data = Object.fromEntries(new FormData(e.target));
+    const isEdit = Boolean(data.movieId);
+    await api(isEdit ? "/api/admin/movies/update" : "/api/admin/movies/add", data);
+    resetMovieForm();
+    toast(isEdit ? "Đã cập nhật phim." : "Đã thêm phim mới.");
     await refreshAfterAdminChange();
   } catch (err) {
     toast(err.message, true);
@@ -473,11 +534,14 @@ $("addMovieForm").addEventListener("submit", async (e) => {
 
 $("addShowForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = e.target.querySelector("button[type=submit]");
+  const btn = $("showFormSubmit");
   btn.disabled = true;
   try {
-    await api("/api/admin/showtimes/add", Object.fromEntries(new FormData(e.target)));
-    toast("Đã thêm suất chiếu.");
+    const data = Object.fromEntries(new FormData(e.target));
+    const isEdit = Boolean(data.showtimeId);
+    await api(isEdit ? "/api/admin/showtimes/update" : "/api/admin/showtimes/add", data);
+    resetShowForm();
+    toast(isEdit ? "Đã cập nhật suất chiếu." : "Đã thêm suất chiếu.");
     await refreshAfterAdminChange();
   } catch (err) {
     toast(err.message, true);

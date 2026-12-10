@@ -295,9 +295,8 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
         }
     }
 
-    @Override
-    public Movie addMovie(
-            String token,
+    private Movie buildValidatedMovie(
+            String id,
             String title,
             String genre,
             int minutes,
@@ -305,7 +304,6 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
             String description,
             String color)
             throws CinemaException {
-        User admin = requireAdmin(token);
         if (title == null || title.isBlank() || title.trim().length() > 100)
             throw error("VALIDATION", "Tên phim cần từ 1 đến 100 ký tự.");
         if (genre == null || genre.isBlank() || genre.trim().length() > 40)
@@ -321,6 +319,28 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
         String cleanColor = color == null || color.isBlank() ? "#3B6869" : color.trim();
         if (!cleanColor.matches("#[0-9A-Fa-f]{6}"))
             throw error("VALIDATION", "Mã màu poster không hợp lệ (ví dụ #3B6869).");
+        return new Movie(
+                id,
+                title.trim(),
+                genre.trim(),
+                minutes,
+                cleanRating,
+                cleanDesc,
+                cleanColor);
+    }
+
+    @Override
+    public Movie addMovie(
+            String token,
+            String title,
+            String genre,
+            int minutes,
+            String rating,
+            String description,
+            String color)
+            throws CinemaException {
+        User admin = requireAdmin(token);
+        Movie validated = buildValidatedMovie("", title, genre, minutes, rating, description, color);
 
         Movie movie;
         synchronized (store) {
@@ -338,18 +358,45 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
             movie =
                     new Movie(
                             id,
-                            title.trim(),
-                            genre.trim(),
-                            minutes,
-                            cleanRating,
-                            cleanDesc,
-                            cleanColor);
+                            validated.title(),
+                            validated.genre(),
+                            validated.minutes(),
+                            validated.rating(),
+                            validated.description(),
+                            validated.color());
             Map<String, Movie> movies = new LinkedHashMap<>(current.movies());
             movies.put(id, movie);
             save(current.withMovies(movies));
         }
         log("ADMIN_ADD_MOVIE " + movie.id() + " by=" + admin.username());
         return movie;
+    }
+
+    @Override
+    public Movie updateMovie(
+            String token,
+            String movieId,
+            String title,
+            String genre,
+            int minutes,
+            String rating,
+            String description,
+            String color)
+            throws CinemaException {
+        User admin = requireAdmin(token);
+        if (movieId == null || movieId.isBlank())
+            throw error("VALIDATION", "Thiếu mã phim.");
+        Movie updated = buildValidatedMovie(movieId.trim(), title, genre, minutes, rating, description, color);
+        synchronized (store) {
+            State current = store.current();
+            if (!current.movies().containsKey(updated.id()))
+                throw error("NOT_FOUND", "Không tìm thấy phim.");
+            Map<String, Movie> movies = new LinkedHashMap<>(current.movies());
+            movies.put(updated.id(), updated);
+            save(current.withMovies(movies));
+        }
+        log("ADMIN_UPDATE_MOVIE " + updated.id() + " by=" + admin.username());
+        return updated;
     }
 
     @Override
@@ -372,6 +419,27 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
         log("ADMIN_DELETE_MOVIE " + movieId + " by=" + admin.username());
     }
 
+    private String validateShowtimeInput(
+            String movieId,
+            String room,
+            LocalDateTime startsAt,
+            int rows,
+            int columns,
+            long price)
+            throws CinemaException {
+        if (movieId == null || movieId.isBlank())
+            throw error("VALIDATION", "Vui lòng chọn phim.");
+        if (room == null || room.isBlank() || room.trim().length() > 30)
+            throw error("VALIDATION", "Tên phòng cần từ 1 đến 30 ký tự.");
+        if (startsAt == null)
+            throw error("VALIDATION", "Thời gian chiếu không hợp lệ.");
+        if (rows < 1 || rows > 15 || columns < 1 || columns > 20)
+            throw error("VALIDATION", "Số hàng (1–15) và số cột (1–20) không hợp lệ.");
+        if (price < 1000 || price > 10_000_000)
+            throw error("VALIDATION", "Giá vé phải từ 1.000 đến 10.000.000 đ.");
+        return room.trim();
+    }
+
     @Override
     public Showtime addShowtime(
             String token,
@@ -383,18 +451,7 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
             long price)
             throws CinemaException {
         User admin = requireAdmin(token);
-        if (movieId == null || movieId.isBlank())
-            throw error("VALIDATION", "Vui lòng chọn phim.");
-        if (room == null || room.isBlank() || room.trim().length() > 30)
-            throw error("VALIDATION", "Tên phòng cần từ 1 đến 30 ký tự.");
-        if (startsAt == null)
-            throw error("VALIDATION", "Thời gian chiếu không hợp lệ.");
-        if (rows < 1 || rows > 15 || columns < 1 || columns > 20)
-            throw error("VALIDATION", "Số hàng (1–15) và số cột (1–20) không hợp lệ.");
-        if (price < 1000 || price > 10_000_000)
-            throw error("VALIDATION", "Giá vé phải từ 1.000 đến 10.000.000 đ.");
-
-        String cleanRoom = room.trim();
+        String cleanRoom = validateShowtimeInput(movieId, room, startsAt, rows, columns, price);
         Showtime created;
         synchronized (store) {
             State current = store.current();
@@ -423,6 +480,57 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
         }
         log("ADMIN_ADD_SHOW " + created.id() + " by=" + admin.username());
         return created;
+    }
+
+    @Override
+    public Showtime updateShowtime(
+            String token,
+            String showtimeId,
+            String movieId,
+            String room,
+            LocalDateTime startsAt,
+            int rows,
+            int columns,
+            long price)
+            throws CinemaException {
+        User admin = requireAdmin(token);
+        if (showtimeId == null || showtimeId.isBlank())
+            throw error("VALIDATION", "Thiếu mã suất chiếu.");
+        String cleanRoom = validateShowtimeInput(movieId, room, startsAt, rows, columns, price);
+        Showtime updated;
+        synchronized (store) {
+            State current = store.current();
+            if (!current.shows().containsKey(showtimeId))
+                throw error("NOT_FOUND", "Không tìm thấy suất chiếu.");
+            if (!current.movies().containsKey(movieId))
+                throw error("NOT_FOUND", "Không tìm thấy phim đã chọn.");
+            boolean conflict =
+                    current.shows().values().stream()
+                            .anyMatch(
+                                    s ->
+                                            !s.id().equals(showtimeId)
+                                                    && s.room().equalsIgnoreCase(cleanRoom)
+                                                    && s.startsAt().equals(startsAt));
+            if (conflict)
+                throw error("CONFLICT", "Phòng này đã có suất chiếu vào thời điểm đã chọn.");
+
+            Set<String> validSeats = new HashSet<>();
+            for (int r = 0; r < rows; r++)
+                for (int c = 1; c <= columns; c++)
+                    validSeats.add("" + (char) ('A' + r) + c);
+            Set<String> booked = occupied(showtimeId);
+            if (!validSeats.containsAll(booked))
+                throw error(
+                        "IN_USE",
+                        "Không thể thu nhỏ phòng chiếu vì đã có ghế được đặt ngoài kích thước mới.");
+
+            updated = new Showtime(showtimeId, movieId, cleanRoom, startsAt, rows, columns, price);
+            Map<String, Showtime> shows = new LinkedHashMap<>(current.shows());
+            shows.put(showtimeId, updated);
+            save(current.withShows(shows));
+        }
+        log("ADMIN_UPDATE_SHOW " + updated.id() + " by=" + admin.username());
+        return updated;
     }
 
     @Override

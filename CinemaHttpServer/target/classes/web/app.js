@@ -14,7 +14,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 const state = {
   me: null, movies: new Map(), shows: [], date: null, movieId: null, showId: null,
-  seatMap: null, selected: new Set(), requestId: null, timer: null, busy: false,
+  seatMap: null, selected: new Set(), requestId: null, timer: null, busy: false, adminTab: "movies",
 };
 
 // ---------------- Gọi API ----------------
@@ -96,16 +96,23 @@ $("logoutBtn").addEventListener("click", async () => {
 });
 
 // ---------------- Vào ứng dụng ----------------
-async function enterApp() {
-  $("auth").classList.add("hidden");
-  $("app").classList.remove("hidden");
-  $("userName").textContent = state.me.displayName;
+async function loadCatalog() {
   const data = await api("/api/catalog");
   state.movies = new Map(data.movies.map((m) => [m.id, m]));
   state.shows = data.showtimes;
   const dates = [...new Set(state.shows.map((s) => dateKey(s.startsAt)))].sort();
+  const prevDate = state.date;
   $("dateSelect").innerHTML = dates.map((d) => `<option value="${d}">${dayLabel(d)}</option>`).join("");
-  state.date = dates[0] || null;
+  state.date = dates.includes(prevDate) ? prevDate : (dates[0] || null);
+  $("dateSelect").value = state.date || "";
+}
+
+async function enterApp() {
+  $("auth").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("userName").textContent = state.me.displayName + (state.me.admin ? " (Admin)" : "");
+  $("adminNavBtn").classList.toggle("hidden", !state.me.admin);
+  await loadCatalog();
   state.movieId = state.showId = null;
   switchView("booking");
   renderMovies();
@@ -117,10 +124,13 @@ async function enterApp() {
 document.querySelectorAll(".btn.nav").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
 
 function switchView(view) {
+  if (view === "admin" && !state.me?.admin) return;
   document.querySelectorAll(".btn.nav").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   $("bookingView").classList.toggle("hidden", view !== "booking");
   $("ticketsView").classList.toggle("hidden", view !== "tickets");
+  $("adminView").classList.toggle("hidden", view !== "admin");
   if (view === "tickets") loadTickets();
+  if (view === "admin") loadAdmin();
 }
 
 // ---------------- Danh sách phim ----------------
@@ -320,6 +330,161 @@ async function cancel(btn) {
   }
   loadTickets();
 }
+
+// ---------------- Quản trị (Admin) ----------------
+document.querySelectorAll(".btn.admin-tab").forEach((b) => b.addEventListener("click", () => {
+  state.adminTab = b.dataset.atab;
+  document.querySelectorAll(".btn.admin-tab").forEach((t) => t.classList.toggle("active", t === b));
+  $("adminMoviesTab").classList.toggle("hidden", state.adminTab !== "movies");
+  $("adminShowsTab").classList.toggle("hidden", state.adminTab !== "shows");
+  $("adminBookingsTab").classList.toggle("hidden", state.adminTab !== "bookings");
+  if (state.adminTab === "bookings") loadAdminBookings();
+}));
+
+async function loadAdmin() {
+  try {
+    const [stats] = await Promise.all([api("/api/admin/stats"), loadCatalog()]);
+    $("adminStats").innerHTML = `
+      <div class="stat-card"><div class="label">Tổng số phim</div><div class="val">${stats.movieCount}</div></div>
+      <div class="stat-card"><div class="label">Suất chiếu</div><div class="val">${stats.showtimeCount}</div></div>
+      <div class="stat-card"><div class="label">Vé hiệu lực</div><div class="val">${stats.activeBookingCount}</div></div>
+      <div class="stat-card"><div class="label">Vé đã hủy</div><div class="val">${stats.cancelledBookingCount}</div></div>
+      <div class="stat-card"><div class="label">Doanh thu</div><div class="val">${money(stats.totalRevenue)}</div></div>`;
+    renderAdminMovies();
+    renderAdminShows();
+    if (state.adminTab === "bookings") await loadAdminBookings();
+    synced(true);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function renderAdminMovies() {
+  const movies = [...state.movies.values()];
+  $("adminShowMovie").innerHTML = movies.map((m) => `<option value="${esc(m.id)}">${esc(m.id)} · ${esc(m.title)}</option>`).join("");
+  $("adminMovieList").innerHTML = movies.length ? movies.map((m) => `
+    <div class="admin-item">
+      <div class="info">
+        <div class="swatch" style="background:${esc(m.color)}"></div>
+        <div>
+          <b>${esc(m.id)} · ${esc(m.title)}</b>
+          <div class="muted small">${esc(m.genre)} • ${m.minutes} phút • ${esc(m.rating)}</div>
+        </div>
+      </div>
+      <button type="button" class="btn danger" data-del-movie="${esc(m.id)}">Xóa phim</button>
+    </div>`).join("") : `<div class="panel empty">Chưa có phim nào.</div>`;
+  $("adminMovieList").querySelectorAll("[data-del-movie]").forEach((btn) => btn.addEventListener("click", async () => {
+    if (!confirm(`Xóa phim ${btn.dataset.delMovie}?`)) return;
+    btn.disabled = true;
+    try {
+      await api("/api/admin/movies/delete", { movieId: btn.dataset.delMovie });
+      toast("Đã xóa phim.");
+      await refreshAfterAdminChange();
+    } catch (e) {
+      toast(e.message, true);
+      btn.disabled = false;
+    }
+  }));
+}
+
+function renderAdminShows() {
+  $("adminShowList").innerHTML = state.shows.length ? state.shows.map((s) => {
+    const m = state.movies.get(s.movieId);
+    return `<div class="admin-item">
+      <div>
+        <b>${esc(m ? m.title : s.movieId)}</b> <span class="muted small">(${esc(s.id)})</span>
+        <div class="muted small">${dayLabel(dateKey(s.startsAt))} • ${hhmm(s.startsAt)} • ${esc(s.room)} • ${s.rows}x${s.columns} ghế • ${money(s.price)}</div>
+      </div>
+      <button type="button" class="btn danger" data-del-show="${esc(s.id)}">Xóa suất</button>
+    </div>`;
+  }).join("") : `<div class="panel empty">Chưa có suất chiếu nào.</div>`;
+  $("adminShowList").querySelectorAll("[data-del-show]").forEach((btn) => btn.addEventListener("click", async () => {
+    if (!confirm(`Xóa suất chiếu ${btn.dataset.delShow}?`)) return;
+    btn.disabled = true;
+    try {
+      await api("/api/admin/showtimes/delete", { showtimeId: btn.dataset.delShow });
+      toast("Đã xóa suất chiếu.");
+      await refreshAfterAdminChange();
+    } catch (e) {
+      toast(e.message, true);
+      btn.disabled = false;
+    }
+  }));
+}
+
+async function loadAdminBookings() {
+  const box = $("adminBookingList");
+  box.innerHTML = `<div class="muted">Đang tải...</div>`;
+  try {
+    const list = await api("/api/admin/bookings");
+    if (!list.length) { box.innerHTML = `<div class="panel empty">Chưa có đơn đặt vé nào.</div>`; return; }
+    box.innerHTML = list.map((b) => {
+      const show = state.shows.find((s) => s.id === b.showtimeId);
+      const movie = show && state.movies.get(show.movieId);
+      return `<div class="ticket ${b.cancelled ? "cancelled" : ""}">
+        <div class="row" style="margin:0"><h3>${esc(movie ? movie.title : b.showtimeId)}</h3>
+          <span class="badge ${b.cancelled ? "off" : ""}">${b.cancelled ? "Đã hủy" : "Hiệu lực"}</span></div>
+        <div class="muted small">Khách: <b>${esc(b.username)}</b></div>
+        <div class="muted">${show ? `${dayLabel(dateKey(show.startsAt))} • ${hhmm(show.startsAt)} • ${esc(show.room)}` : ""}</div>
+        <div>Ghế: <b>${b.seats.map(esc).join(", ")}</b></div>
+        <div class="muted small">Mã: ${esc(b.id)}</div>
+        <div class="row"><b>${money(b.total)}</b>
+          ${!b.cancelled ? `<button type="button" class="btn danger" data-admin-cancel="${esc(b.id)}">Hủy vé</button>` : ""}</div>
+      </div>`;
+    }).join("");
+    box.querySelectorAll("[data-admin-cancel]").forEach((btn) => btn.addEventListener("click", async () => {
+      if (!confirm(`Admin hủy vé ${btn.dataset.adminCancel}?`)) return;
+      btn.disabled = true;
+      try {
+        await api("/api/admin/bookings/cancel", { bookingId: btn.dataset.adminCancel });
+        toast("Đã hủy vé.");
+        await loadAdmin();
+      } catch (e) {
+        toast(e.message, true);
+        btn.disabled = false;
+      }
+    }));
+  } catch (e) {
+    box.innerHTML = `<div class="panel empty">${esc(e.message)}</div>`;
+  }
+}
+
+async function refreshAfterAdminChange() {
+  await loadAdmin();
+  renderMovies();
+  renderDetail();
+}
+
+$("addMovieForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    await api("/api/admin/movies/add", Object.fromEntries(new FormData(e.target)));
+    e.target.reset();
+    toast("Đã thêm phim mới.");
+    await refreshAfterAdminChange();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("addShowForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    await api("/api/admin/showtimes/add", Object.fromEntries(new FormData(e.target)));
+    toast("Đã thêm suất chiếu.");
+    await refreshAfterAdminChange();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // ---------------- Khởi động ----------------
 (async () => {

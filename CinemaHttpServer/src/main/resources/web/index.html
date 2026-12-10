@@ -118,7 +118,8 @@
     <!-- Tab Phim -->
     <section id="adminMoviesTab" class="admin-section">
       <form id="addMovieForm" class="panel admin-form">
-        <h3>Thêm phim mới</h3>
+        <h3 id="movieFormTitle">Thêm phim mới</h3>
+        <input type="hidden" name="movieId">
         <div class="form-grid">
           <label>Tên phim<input name="title" maxlength="100" required></label>
           <label>Thể loại<input name="genre" maxlength="40" required></label>
@@ -135,7 +136,10 @@
           <label>Màu poster<input name="color" type="color" value="#3B6869" style="height:40px;padding:4px"></label>
           <label class="full">Mô tả<input name="description" maxlength="500" placeholder="Tóm tắt nội dung phim..."></label>
         </div>
-        <button class="btn primary" type="submit">Thêm phim</button>
+        <div class="actions">
+          <button class="btn primary" id="movieFormSubmit" type="submit">Thêm phim</button>
+          <button class="btn hidden" id="movieFormCancel" type="button">Hủy sửa</button>
+        </div>
       </form>
       <div id="adminMovieList" class="admin-list"></div>
     </section>
@@ -143,7 +147,8 @@
     <!-- Tab Suất chiếu -->
     <section id="adminShowsTab" class="admin-section hidden">
       <form id="addShowForm" class="panel admin-form">
-        <h3>Thêm suất chiếu mới</h3>
+        <h3 id="showFormTitle">Thêm suất chiếu mới</h3>
+        <input type="hidden" name="showtimeId">
         <div class="form-grid">
           <label>Phim<select name="movieId" id="adminShowMovie" class="input" style="margin:0" required></select></label>
           <label>Phòng<input name="room" maxlength="30" value="Phòng 01" required></label>
@@ -152,7 +157,10 @@
           <label>Số hàng ghế<input name="rows" type="number" min="1" max="15" value="6" required></label>
           <label>Số cột ghế<input name="columns" type="number" min="1" max="20" value="8" required></label>
         </div>
-        <button class="btn primary" type="submit">Thêm suất chiếu</button>
+        <div class="actions">
+          <button class="btn primary" id="showFormSubmit" type="submit">Thêm suất chiếu</button>
+          <button class="btn hidden" id="showFormCancel" type="button">Hủy sửa</button>
+        </div>
       </form>
       <div id="adminShowList" class="admin-list"></div>
     </section>
