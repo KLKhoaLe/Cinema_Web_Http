@@ -171,7 +171,16 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
     public SeatMap seatMap(String token, String showtimeId) throws CinemaException {
         user(token);
         synchronized (store) {
-            return new SeatMap(show(showtimeId), occupied(showtimeId), store.current().revision());
+            State current = store.current();
+            Showtime s = show(showtimeId);
+            PricingConfig p = current.pricing();
+            return new SeatMap(
+                    s,
+                    occupied(showtimeId),
+                    current.revision(),
+                    p.seatPrice(s, SeatType.NORMAL),
+                    p.seatPrice(s, SeatType.VIP),
+                    p.seatPrice(s, SeatType.COUPLE));
         }
     }
 
@@ -217,13 +226,16 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
                         "Ghế "
                                 + String.join(", ", new TreeSet<>(conflict))
                                 + " vừa được đặt. Vui lòng chọn lại.");
+            PricingConfig pricing = store.current().pricing();
+            long total = 0;
+            for (String seat : seats) total = Math.addExact(total, pricing.seatPrice(show, seat));
             result =
                     new Booking(
                             "VE-" + UUID.randomUUID().toString().toUpperCase(Locale.ROOT),
                             username,
                             showtimeId,
                             seats,
-                            Math.multiplyExact(show.price(), seats.size()),
+                            total,
                             now(),
                             false,
                             requestId);
@@ -419,25 +431,65 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
         log("ADMIN_DELETE_MOVIE " + movieId + " by=" + admin.username());
     }
 
-    private String validateShowtimeInput(
+    private record ValidShowInput(String room, String format) {}
+
+    private ValidShowInput validateShowtimeInput(
             String movieId,
             String room,
             LocalDateTime startsAt,
             int rows,
             int columns,
-            long price)
+            String format)
             throws CinemaException {
         if (movieId == null || movieId.isBlank())
             throw error("VALIDATION", "Vui lòng chọn phim.");
-        if (room == null || room.isBlank() || room.trim().length() > 30)
-            throw error("VALIDATION", "Tên phòng cần từ 1 đến 30 ký tự.");
+        String cleanRoom = room == null ? "" : room.trim();
+        if (!Models.ROOMS.contains(cleanRoom))
+            throw error("VALIDATION", "Phòng chiếu cố định từ Phòng 01 đến Phòng 05.");
         if (startsAt == null)
             throw error("VALIDATION", "Thời gian chiếu không hợp lệ.");
         if (rows < 1 || rows > 15 || columns < 1 || columns > 20)
             throw error("VALIDATION", "Số hàng (1–15) và số cột (1–20) không hợp lệ.");
-        if (price < 1000 || price > 10_000_000)
-            throw error("VALIDATION", "Giá vé phải từ 1.000 đến 10.000.000 đ.");
-        return room.trim();
+        String cleanFormat = format == null ? "2D" : format.trim().toUpperCase(Locale.ROOT);
+        if (!Models.FORMATS.contains(cleanFormat))
+            throw error("VALIDATION", "Định dạng chiếu phải là 2D, 3D hoặc IMAX.");
+        return new ValidShowInput(cleanRoom, cleanFormat);
+    }
+
+    private void checkRoomOverlap(
+            State current,
+            String excludeShowtimeId,
+            String room,
+            LocalDateTime startsAt,
+            int durationMinutes)
+            throws CinemaException {
+        LocalDateTime newEnd = startsAt.plusMinutes(durationMinutes + Models.CLEANUP_MINUTES);
+        for (Showtime s : current.shows().values()) {
+            if (excludeShowtimeId != null && s.id().equals(excludeShowtimeId)) continue;
+            if (!s.room().equalsIgnoreCase(room)) continue;
+            Movie existingMovie = current.movies().get(s.movieId());
+            int existingMinutes = existingMovie != null ? existingMovie.minutes() : 120;
+            LocalDateTime existingEnd = s.endsAt(existingMinutes);
+            if (startsAt.isBefore(existingEnd) && s.startsAt().isBefore(newEnd)) {
+                String range =
+                        "%02d:%02d–%02d:%02d"
+                                .formatted(
+                                        s.startsAt().getHour(),
+                                        s.startsAt().getMinute(),
+                                        existingEnd.getHour(),
+                                        existingEnd.getMinute());
+                throw error(
+                        "CONFLICT",
+                        room
+                                + " đã có phim chiếu khung giờ "
+                                + range
+                                + " (gồm "
+                                + Models.CLEANUP_MINUTES
+                                + " phút dọn phòng) ngày "
+                                + s.startsAt().toLocalDate()
+                                + ".");
+            }
+        }
     }
 
     @Override
@@ -448,32 +500,28 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
             LocalDateTime startsAt,
             int rows,
             int columns,
-            long price)
+            String format)
             throws CinemaException {
         User admin = requireAdmin(token);
-        String cleanRoom = validateShowtimeInput(movieId, room, startsAt, rows, columns, price);
+        ValidShowInput in = validateShowtimeInput(movieId, room, startsAt, rows, columns, format);
         Showtime created;
         synchronized (store) {
             State current = store.current();
-            if (!current.movies().containsKey(movieId))
+            Movie movie = current.movies().get(movieId);
+            if (movie == null)
                 throw error("NOT_FOUND", "Không tìm thấy phim đã chọn.");
-            boolean conflict =
-                    current.shows().values().stream()
-                            .anyMatch(
-                                    s ->
-                                            s.room().equalsIgnoreCase(cleanRoom)
-                                                    && s.startsAt().equals(startsAt));
-            if (conflict)
-                throw error("CONFLICT", "Phòng này đã có suất chiếu vào thời điểm đã chọn.");
+            checkRoomOverlap(current, null, in.room(), startsAt, movie.minutes());
             String id =
                     startsAt.toLocalDate()
                             + "-"
-                            + cleanRoom.replaceAll("[^A-Za-z0-9]", "")
+                            + in.room().replaceAll("[^A-Za-z0-9]", "")
                             + "-"
                             + String.format("%02d%02d", startsAt.getHour(), startsAt.getMinute());
             if (current.shows().containsKey(id))
                 id = id + "-" + UUID.randomUUID().toString().substring(0, 4);
-            created = new Showtime(id, movieId, cleanRoom, startsAt, rows, columns, price);
+            Showtime draft = new Showtime(id, movieId, in.room(), startsAt, rows, columns, 0, in.format());
+            long price = current.pricing().showNormalPrice(draft);
+            created = new Showtime(id, movieId, in.room(), startsAt, rows, columns, price, in.format());
             Map<String, Showtime> shows = new LinkedHashMap<>(current.shows());
             shows.put(id, created);
             save(current.withShows(shows));
@@ -491,28 +539,21 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
             LocalDateTime startsAt,
             int rows,
             int columns,
-            long price)
+            String format)
             throws CinemaException {
         User admin = requireAdmin(token);
         if (showtimeId == null || showtimeId.isBlank())
             throw error("VALIDATION", "Thiếu mã suất chiếu.");
-        String cleanRoom = validateShowtimeInput(movieId, room, startsAt, rows, columns, price);
+        ValidShowInput in = validateShowtimeInput(movieId, room, startsAt, rows, columns, format);
         Showtime updated;
         synchronized (store) {
             State current = store.current();
             if (!current.shows().containsKey(showtimeId))
                 throw error("NOT_FOUND", "Không tìm thấy suất chiếu.");
-            if (!current.movies().containsKey(movieId))
+            Movie movie = current.movies().get(movieId);
+            if (movie == null)
                 throw error("NOT_FOUND", "Không tìm thấy phim đã chọn.");
-            boolean conflict =
-                    current.shows().values().stream()
-                            .anyMatch(
-                                    s ->
-                                            !s.id().equals(showtimeId)
-                                                    && s.room().equalsIgnoreCase(cleanRoom)
-                                                    && s.startsAt().equals(startsAt));
-            if (conflict)
-                throw error("CONFLICT", "Phòng này đã có suất chiếu vào thời điểm đã chọn.");
+            checkRoomOverlap(current, showtimeId, in.room(), startsAt, movie.minutes());
 
             Set<String> validSeats = new HashSet<>();
             for (int r = 0; r < rows; r++)
@@ -524,7 +565,12 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
                         "IN_USE",
                         "Không thể thu nhỏ phòng chiếu vì đã có ghế được đặt ngoài kích thước mới.");
 
-            updated = new Showtime(showtimeId, movieId, cleanRoom, startsAt, rows, columns, price);
+            Showtime draft =
+                    new Showtime(showtimeId, movieId, in.room(), startsAt, rows, columns, 0, in.format());
+            long price = current.pricing().showNormalPrice(draft);
+            updated =
+                    new Showtime(
+                            showtimeId, movieId, in.room(), startsAt, rows, columns, price, in.format());
             Map<String, Showtime> shows = new LinkedHashMap<>(current.shows());
             shows.put(showtimeId, updated);
             save(current.withShows(shows));
@@ -552,6 +598,61 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
             save(current.withShows(shows));
         }
         log("ADMIN_DELETE_SHOW " + showtimeId + " by=" + admin.username());
+    }
+
+    @Override
+    public PricingConfig pricingConfig(String token) throws CinemaException {
+        requireAdmin(token);
+        synchronized (store) {
+            return store.current().pricing();
+        }
+    }
+
+    @Override
+    public PricingConfig updatePricingConfig(String token, PricingConfig config)
+            throws CinemaException {
+        User admin = requireAdmin(token);
+        if (config == null) throw error("VALIDATION", "Thiếu cấu hình bảng giá.");
+        if (config.basePrice() < 10_000 || config.basePrice() > 10_000_000)
+            throw error("VALIDATION", "Giá vé cơ bản phải từ 10.000 đến 10.000.000 đ.");
+        if (config.vipSurcharge() < 0
+                || config.coupleSurcharge() < 0
+                || config.surcharge3D() < 0
+                || config.surchargeIMAX() < 0
+                || config.weekendSurcharge() < 0
+                || config.holidaySurcharge() < 0
+                || config.earlyLateDiscount() < 0)
+            throw error("VALIDATION", "Các mức phụ thu / giảm giá không được âm.");
+        synchronized (store) {
+            State current = store.current();
+            Map<String, Showtime> updatedShows = new LinkedHashMap<>();
+            for (var e : current.shows().entrySet()) {
+                Showtime s = e.getValue();
+                long newPrice = config.showNormalPrice(s);
+                updatedShows.put(
+                        e.getKey(),
+                        new Showtime(
+                                s.id(),
+                                s.movieId(),
+                                s.room(),
+                                s.startsAt(),
+                                s.rows(),
+                                s.columns(),
+                                newPrice,
+                                s.format()));
+            }
+            State next =
+                    new State(
+                            current.users(),
+                            current.movies(),
+                            updatedShows,
+                            current.bookings(),
+                            config,
+                            current.revision() + 1);
+            save(next);
+        }
+        log("ADMIN_UPDATE_PRICING by=" + admin.username());
+        return config;
     }
 
     @Override

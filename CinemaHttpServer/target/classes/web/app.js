@@ -14,7 +14,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 const state = {
   me: null, movies: new Map(), shows: [], date: null, movieId: null, showId: null,
-  seatMap: null, selected: new Set(), requestId: null, timer: null, busy: false, adminTab: "movies",
+  seatMap: null, selected: new Set(), requestId: null, timer: null, busy: false,
+  adminTab: "movies", lastShowId: null, adminShowDate: "",
 };
 
 // ---------------- Gọi API ----------------
@@ -190,7 +191,7 @@ function renderDetail() {
   $("mDesc").textContent = m.description;
   $("showList").innerHTML = showsOf(m.id).map((s) => `
     <button type="button" class="btn ${s.id === state.showId ? "active" : ""}" data-id="${esc(s.id)}" ${isClosed(s) ? "disabled title='Đã ngừng bán'" : ""}>
-      ${hhmm(s.startsAt)} · ${esc(s.room)}</button>`).join("");
+      ${hhmm(s.startsAt)} · ${esc(s.room)} · ${esc(s.format || "2D")}</button>`).join("");
   $("showList").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     selectShow(b.dataset.id);
     renderDetail();
@@ -228,21 +229,41 @@ async function refreshSeats() {
   }
 }
 
+function seatTypeOf(show, rowIdx) {
+  if (show.rows >= 3 && rowIdx === show.rows - 1) return "COUPLE";
+  if ((show.rows >= 4 && rowIdx >= 2 && rowIdx < show.rows - 1) || (show.rows === 3 && rowIdx === 1)) return "VIP";
+  return "NORMAL";
+}
+
+function seatPriceOf(map, seat) {
+  const rowIdx = seat.charCodeAt(0) - 65;
+  const type = seatTypeOf(map.showtime, rowIdx);
+  if (type === "VIP") return map.vipPrice ?? map.showtime.price;
+  if (type === "COUPLE") return map.couplePrice ?? map.showtime.price;
+  return map.normalPrice ?? map.showtime.price;
+}
+
 function renderSeats() {
   const map = state.seatMap;
   const show = map.showtime;
   const grid = $("seatGrid");
   grid.style.gridTemplateColumns = `repeat(${show.columns}, 1fr)`;
   let html = "";
-  for (let r = 0; r < show.rows; r++)
+  for (let r = 0; r < show.rows; r++) {
+    const type = seatTypeOf(show, r);
+    const cls = type === "VIP" ? "vip" : type === "COUPLE" ? "couple" : "";
     for (let c = 1; c <= show.columns; c++) {
       const seat = String.fromCharCode(65 + r) + c;
       const taken = map.booked.includes(seat);
-      html += `<button type="button" class="seat ${state.selected.has(seat) ? "sel" : ""}" data-seat="${seat}" ${taken ? "disabled" : ""}>${seat}</button>`;
+      html += `<button type="button" class="seat ${cls} ${state.selected.has(seat) ? "sel" : ""}" data-seat="${seat}" ${taken ? "disabled" : ""}>${seat}</button>`;
     }
+  }
   grid.innerHTML = html;
   grid.querySelectorAll(".seat").forEach((b) => b.addEventListener("click", () => toggleSeat(b.dataset.seat)));
-  $("showInfo").textContent = `${ddmm(show.startsAt)} • ${hhmm(show.startsAt)}  /  ${show.room}  /  ${money(show.price)} mỗi ghế`;
+  const np = map.normalPrice ?? show.price;
+  const vp = map.vipPrice ?? show.price;
+  const cp = map.couplePrice ?? show.price;
+  $("showInfo").textContent = `${ddmm(show.startsAt)} • ${hhmm(show.startsAt)} / ${show.room} (${show.format || "2D"}) / Thường ${money(np)} • VIP ${money(vp)} • Đôi ${money(cp)}`;
   renderSummary();
 }
 
@@ -256,9 +277,9 @@ function toggleSeat(seat) {
 
 function renderSummary() {
   const seats = [...state.selected].sort();
-  const price = state.seatMap ? state.seatMap.showtime.price : 0;
+  const total = state.seatMap ? seats.reduce((sum, s) => sum + seatPriceOf(state.seatMap, s), 0) : 0;
   $("sumSeats").textContent = "Ghế: " + (seats.length ? seats.join(", ") : "—");
-  $("sumTotal").textContent = money(price * seats.length);
+  $("sumTotal").textContent = money(total);
   $("bookBtn").disabled = !seats.length || state.busy;
 }
 
@@ -332,12 +353,34 @@ async function cancel(btn) {
 }
 
 // ---------------- Quản trị (Admin) ----------------
+const CLEANUP_MINUTES = 15;
+
+function calcEndTimeStr(startsAtIso, movieMinutes) {
+  const d = new Date(startsAtIso);
+  if (isNaN(d.getTime())) return "";
+  d.setMinutes(d.getMinutes() + (movieMinutes || 120) + CLEANUP_MINUTES);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function updateShowEndPreview() {
+  const f = $("addShowForm");
+  const m = state.movies.get(f.movieId.value);
+  const start = f.startsAt.value;
+  if (!m || !start) { $("showEndPreview").textContent = ""; return; }
+  const end = calcEndTimeStr(start, m.minutes);
+  $("showEndPreview").textContent = end
+    ? `Giờ kết thúc dự kiến: ${end} (thời lượng ${m.minutes} phút + ${CLEANUP_MINUTES} phút dọn phòng)`
+    : "";
+}
+
 document.querySelectorAll(".btn.admin-tab").forEach((b) => b.addEventListener("click", () => {
   state.adminTab = b.dataset.atab;
   document.querySelectorAll(".btn.admin-tab").forEach((t) => t.classList.toggle("active", t === b));
   $("adminMoviesTab").classList.toggle("hidden", state.adminTab !== "movies");
   $("adminShowsTab").classList.toggle("hidden", state.adminTab !== "shows");
+  $("adminPricingTab").classList.toggle("hidden", state.adminTab !== "pricing");
   $("adminBookingsTab").classList.toggle("hidden", state.adminTab !== "bookings");
+  if (state.adminTab === "pricing") loadPricing();
   if (state.adminTab === "bookings") loadAdminBookings();
 }));
 
@@ -352,6 +395,8 @@ async function loadAdmin() {
       <div class="stat-card"><div class="label">Doanh thu</div><div class="val">${money(stats.totalRevenue)}</div></div>`;
     renderAdminMovies();
     renderAdminShows();
+    updateShowEndPreview();
+    if (state.adminTab === "pricing") await loadPricing();
     if (state.adminTab === "bookings") await loadAdminBookings();
     synced(true);
   } catch (e) {
@@ -371,8 +416,27 @@ function renderAdminMovies() {
           <div class="muted small">${esc(m.genre)} • ${m.minutes} phút • ${esc(m.rating)}</div>
         </div>
       </div>
-      <button type="button" class="btn danger" data-del-movie="${esc(m.id)}">Xóa phim</button>
+      <div class="actions">
+        <button type="button" class="btn" data-edit-movie="${esc(m.id)}">Sửa</button>
+        <button type="button" class="btn danger" data-del-movie="${esc(m.id)}">Xóa phim</button>
+      </div>
     </div>`).join("") : `<div class="panel empty">Chưa có phim nào.</div>`;
+  $("adminMovieList").querySelectorAll("[data-edit-movie]").forEach((btn) => btn.addEventListener("click", () => {
+    const m = state.movies.get(btn.dataset.editMovie);
+    if (!m) return;
+    const f = $("addMovieForm");
+    f.movieId.value = m.id;
+    f.title.value = m.title;
+    f.genre.value = m.genre;
+    f.minutes.value = m.minutes;
+    f.rating.value = m.rating;
+    f.color.value = m.color;
+    f.description.value = m.description || "";
+    $("movieFormTitle").textContent = `Sửa phim (${m.id})`;
+    $("movieFormSubmit").textContent = "Lưu thay đổi";
+    $("movieFormCancel").classList.remove("hidden");
+    f.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }));
   $("adminMovieList").querySelectorAll("[data-del-movie]").forEach((btn) => btn.addEventListener("click", async () => {
     if (!confirm(`Xóa phim ${btn.dataset.delMovie}?`)) return;
     btn.disabled = true;
@@ -388,16 +452,46 @@ function renderAdminMovies() {
 }
 
 function renderAdminShows() {
-  $("adminShowList").innerHTML = state.shows.length ? state.shows.map((s) => {
+  let list = state.adminShowDate
+    ? state.shows.filter((s) => dateKey(s.startsAt) === state.adminShowDate)
+    : [...state.shows];
+  if (state.lastShowId) {
+    const idx = list.findIndex((s) => s.id === state.lastShowId);
+    if (idx > 0) list = [list[idx], ...list.slice(0, idx), ...list.slice(idx + 1)];
+  }
+  $("adminShowCount").textContent = `Hiển thị ${list.length} suất chiếu`;
+  $("adminShowList").innerHTML = list.length ? list.map((s) => {
     const m = state.movies.get(s.movieId);
-    return `<div class="admin-item">
+    const isNew = s.id === state.lastShowId;
+    const endStr = calcEndTimeStr(s.startsAt, m ? m.minutes : 120);
+    return `<div class="admin-item ${isNew ? "highlight" : ""}">
       <div>
-        <b>${esc(m ? m.title : s.movieId)}</b> <span class="muted small">(${esc(s.id)})</span>
-        <div class="muted small">${dayLabel(dateKey(s.startsAt))} • ${hhmm(s.startsAt)} • ${esc(s.room)} • ${s.rows}x${s.columns} ghế • ${money(s.price)}</div>
+        <b>${esc(m ? m.title : s.movieId)}</b> <span class="badge">${esc(s.format || "2D")}</span> ${isNew ? `<span class="badge">Mới</span>` : ""} <span class="muted small">(${esc(s.id)})</span>
+        <div class="muted small">${dayLabel(dateKey(s.startsAt))} • ${hhmm(s.startsAt)}–${endStr} • ${esc(s.room)} • ${s.rows}x${s.columns} ghế • Giá Thường ${money(s.price)}</div>
       </div>
-      <button type="button" class="btn danger" data-del-show="${esc(s.id)}">Xóa suất</button>
+      <div class="actions">
+        <button type="button" class="btn" data-edit-show="${esc(s.id)}">Sửa</button>
+        <button type="button" class="btn danger" data-del-show="${esc(s.id)}">Xóa suất</button>
+      </div>
     </div>`;
-  }).join("") : `<div class="panel empty">Chưa có suất chiếu nào.</div>`;
+  }).join("") : `<div class="panel empty">Không có suất chiếu nào${state.adminShowDate ? " trong ngày đã chọn" : ""}.</div>`;
+  $("adminShowList").querySelectorAll("[data-edit-show]").forEach((btn) => btn.addEventListener("click", () => {
+    const s = state.shows.find((x) => x.id === btn.dataset.editShow);
+    if (!s) return;
+    const f = $("addShowForm");
+    f.showtimeId.value = s.id;
+    f.movieId.value = s.movieId;
+    f.room.value = s.room;
+    f.startsAt.value = s.startsAt.slice(0, 16);
+    f.format.value = s.format || "2D";
+    f.rows.value = s.rows;
+    f.columns.value = s.columns;
+    updateShowEndPreview();
+    $("showFormTitle").textContent = `Sửa suất chiếu (${s.id})`;
+    $("showFormSubmit").textContent = "Lưu thay đổi";
+    $("showFormCancel").classList.remove("hidden");
+    f.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }));
   $("adminShowList").querySelectorAll("[data-del-show]").forEach((btn) => btn.addEventListener("click", async () => {
     if (!confirm(`Xóa suất chiếu ${btn.dataset.delShow}?`)) return;
     btn.disabled = true;
@@ -455,14 +549,85 @@ async function refreshAfterAdminChange() {
   renderDetail();
 }
 
-$("addMovieForm").addEventListener("submit", async (e) => {
+function resetMovieForm() {
+  const f = $("addMovieForm");
+  f.reset();
+  f.movieId.value = "";
+  $("movieFormTitle").textContent = "Thêm phim mới";
+  $("movieFormSubmit").textContent = "Thêm phim";
+  $("movieFormCancel").classList.add("hidden");
+}
+
+function resetShowForm() {
+  const f = $("addShowForm");
+  f.reset();
+  f.showtimeId.value = "";
+  $("showFormTitle").textContent = "Thêm suất chiếu mới";
+  $("showFormSubmit").textContent = "Thêm suất chiếu";
+  $("showFormCancel").classList.add("hidden");
+  updateShowEndPreview();
+}
+
+async function loadPricing() {
+  try {
+    const p = await api("/api/admin/pricing");
+    const f = $("pricingForm");
+    f.basePrice.value = p.basePrice;
+    f.vipSurcharge.value = p.vipSurcharge;
+    f.coupleSurcharge.value = p.coupleSurcharge;
+    f.surcharge3D.value = p.surcharge3D;
+    f.surchargeIMAX.value = p.surchargeIMAX;
+    f.weekendSurcharge.value = p.weekendSurcharge;
+    f.holidaySurcharge.value = p.holidaySurcharge;
+    f.earlyLateDiscount.value = p.earlyLateDiscount;
+    f.holidays.value = (p.holidays || []).join(", ");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+$("addShowForm").movieId.addEventListener("change", updateShowEndPreview);
+$("addShowForm").startsAt.addEventListener("input", updateShowEndPreview);
+
+$("pricingForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = e.target.querySelector("button[type=submit]");
   btn.disabled = true;
   try {
-    await api("/api/admin/movies/add", Object.fromEntries(new FormData(e.target)));
-    e.target.reset();
-    toast("Đã thêm phim mới.");
+    await api("/api/admin/pricing", Object.fromEntries(new FormData(e.target)));
+    toast("Đã lưu bảng giá và cập nhật toàn bộ suất chiếu.");
+    await refreshAfterAdminChange();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("movieFormCancel").addEventListener("click", resetMovieForm);
+$("showFormCancel").addEventListener("click", resetShowForm);
+
+$("adminShowDateFilter").addEventListener("change", (e) => {
+  state.adminShowDate = e.target.value || "";
+  renderAdminShows();
+});
+
+$("adminShowDateClear").addEventListener("click", () => {
+  state.adminShowDate = "";
+  $("adminShowDateFilter").value = "";
+  renderAdminShows();
+});
+
+$("addMovieForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("movieFormSubmit");
+  btn.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(e.target));
+    const isEdit = Boolean(data.movieId);
+    await api(isEdit ? "/api/admin/movies/update" : "/api/admin/movies/add", data);
+    resetMovieForm();
+    toast(isEdit ? "Đã cập nhật phim." : "Đã thêm phim mới.");
     await refreshAfterAdminChange();
   } catch (err) {
     toast(err.message, true);
@@ -473,11 +638,19 @@ $("addMovieForm").addEventListener("submit", async (e) => {
 
 $("addShowForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = e.target.querySelector("button[type=submit]");
+  const btn = $("showFormSubmit");
   btn.disabled = true;
   try {
-    await api("/api/admin/showtimes/add", Object.fromEntries(new FormData(e.target)));
-    toast("Đã thêm suất chiếu.");
+    const data = Object.fromEntries(new FormData(e.target));
+    const isEdit = Boolean(data.showtimeId);
+    const saved = await api(isEdit ? "/api/admin/showtimes/update" : "/api/admin/showtimes/add", data);
+    state.lastShowId = saved.id;
+    if (state.adminShowDate && state.adminShowDate !== dateKey(saved.startsAt)) {
+      state.adminShowDate = dateKey(saved.startsAt);
+      $("adminShowDateFilter").value = state.adminShowDate;
+    }
+    resetShowForm();
+    toast(isEdit ? "Đã cập nhật suất chiếu." : "Đã thêm suất chiếu.");
     await refreshAfterAdminChange();
   } catch (err) {
     toast(err.message, true);

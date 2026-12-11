@@ -78,7 +78,9 @@
         <div class="screen-label">MÀN HÌNH</div>
         <div id="seatGrid" class="seat-grid"></div>
         <div class="legend">
-          <span><i class="dot"></i>Còn trống</span>
+          <span><i class="dot"></i>Thường</span>
+          <span><i class="dot vip"></i>VIP</span>
+          <span><i class="dot couple"></i>Đôi</span>
           <span><i class="dot sel"></i>Đang chọn</span>
           <span><i class="dot taken"></i>Đã đặt</span>
         </div>
@@ -109,6 +111,7 @@
       <div class="admin-tabs">
         <button type="button" class="btn admin-tab active" data-atab="movies">Phim</button>
         <button type="button" class="btn admin-tab" data-atab="shows">Suất chiếu</button>
+        <button type="button" class="btn admin-tab" data-atab="pricing">Bảng giá</button>
         <button type="button" class="btn admin-tab" data-atab="bookings">Tất cả vé</button>
       </div>
     </div>
@@ -118,7 +121,8 @@
     <!-- Tab Phim -->
     <section id="adminMoviesTab" class="admin-section">
       <form id="addMovieForm" class="panel admin-form">
-        <h3>Thêm phim mới</h3>
+        <h3 id="movieFormTitle">Thêm phim mới</h3>
+        <input type="hidden" name="movieId">
         <div class="form-grid">
           <label>Tên phim<input name="title" maxlength="100" required></label>
           <label>Thể loại<input name="genre" maxlength="40" required></label>
@@ -135,7 +139,10 @@
           <label>Màu poster<input name="color" type="color" value="#3B6869" style="height:40px;padding:4px"></label>
           <label class="full">Mô tả<input name="description" maxlength="500" placeholder="Tóm tắt nội dung phim..."></label>
         </div>
-        <button class="btn primary" type="submit">Thêm phim</button>
+        <div class="actions">
+          <button class="btn primary" id="movieFormSubmit" type="submit">Thêm phim</button>
+          <button class="btn hidden" id="movieFormCancel" type="button">Hủy sửa</button>
+        </div>
       </form>
       <div id="adminMovieList" class="admin-list"></div>
     </section>
@@ -143,18 +150,63 @@
     <!-- Tab Suất chiếu -->
     <section id="adminShowsTab" class="admin-section hidden">
       <form id="addShowForm" class="panel admin-form">
-        <h3>Thêm suất chiếu mới</h3>
+        <h3 id="showFormTitle">Thêm suất chiếu mới</h3>
+        <input type="hidden" name="showtimeId">
         <div class="form-grid">
           <label>Phim<select name="movieId" id="adminShowMovie" class="input" style="margin:0" required></select></label>
-          <label>Phòng<input name="room" maxlength="30" value="Phòng 01" required></label>
+          <label>Phòng
+            <select name="room" class="input" style="margin:0" required>
+              <option value="Phòng 01">Phòng 01</option>
+              <option value="Phòng 02">Phòng 02</option>
+              <option value="Phòng 03">Phòng 03</option>
+              <option value="Phòng 04">Phòng 04</option>
+              <option value="Phòng 05">Phòng 05</option>
+            </select>
+          </label>
           <label>Thời gian chiếu<input name="startsAt" type="datetime-local" required></label>
-          <label>Giá vé (đ)<input name="price" type="number" min="1000" step="1000" value="80000" required></label>
+          <label>Định dạng
+            <select name="format" class="input" style="margin:0" required>
+              <option value="2D">2D</option>
+              <option value="3D">3D</option>
+              <option value="IMAX">IMAX</option>
+            </select>
+          </label>
           <label>Số hàng ghế<input name="rows" type="number" min="1" max="15" value="6" required></label>
           <label>Số cột ghế<input name="columns" type="number" min="1" max="20" value="8" required></label>
         </div>
-        <button class="btn primary" type="submit">Thêm suất chiếu</button>
+        <div id="showEndPreview" class="muted small" style="margin-bottom:10px"></div>
+        <div class="actions">
+          <button class="btn primary" id="showFormSubmit" type="submit">Thêm suất chiếu</button>
+          <button class="btn hidden" id="showFormCancel" type="button">Hủy sửa</button>
+        </div>
       </form>
+      <div class="panel admin-filter">
+        <label>Lọc theo ngày
+          <input type="date" id="adminShowDateFilter">
+        </label>
+        <button type="button" class="btn" id="adminShowDateClear">Tất cả ngày</button>
+        <span id="adminShowCount" class="muted small"></span>
+      </div>
       <div id="adminShowList" class="admin-list"></div>
+    </section>
+
+    <!-- Tab Bảng giá -->
+    <section id="adminPricingTab" class="admin-section hidden">
+      <form id="pricingForm" class="panel admin-form">
+        <h3>Cấu hình bảng giá vé linh hoạt</h3>
+        <div class="form-grid">
+          <label>Giá cơ bản (2D, Thứ 2–5, Ghế Thường)<input name="basePrice" type="number" min="10000" step="1000" required></label>
+          <label>Phụ thu ghế VIP (hàng giữa)<input name="vipSurcharge" type="number" min="0" step="1000" required></label>
+          <label>Phụ thu ghế Đôi (hàng cuối)<input name="coupleSurcharge" type="number" min="0" step="1000" required></label>
+          <label>Phụ thu định dạng 3D<input name="surcharge3D" type="number" min="0" step="1000" required></label>
+          <label>Phụ thu định dạng IMAX<input name="surchargeIMAX" type="number" min="0" step="1000" required></label>
+          <label>Phụ thu cuối tuần (Thứ 6–CN)<input name="weekendSurcharge" type="number" min="0" step="1000" required></label>
+          <label>Phụ thu ngày lễ<input name="holidaySurcharge" type="number" min="0" step="1000" required></label>
+          <label>Giảm giá suất sớm (&lt;10h) / muộn (&ge;22h)<input name="earlyLateDiscount" type="number" min="0" step="1000" required></label>
+          <label class="full">Danh sách ngày lễ (YYYY-MM-DD, cách nhau bằng dấu phẩy)<input name="holidays" placeholder="2026-01-01, 2026-04-30, 2026-05-01, 2026-09-02"></label>
+        </div>
+        <button class="btn primary" type="submit">Lưu bảng giá &amp; cập nhật suất chiếu</button>
+      </form>
     </section>
 
     <!-- Tab Tất cả vé -->

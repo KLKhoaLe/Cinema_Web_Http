@@ -68,6 +68,7 @@ final class SeedData {
                 "Hai người xa lạ gặp nhau tại một hiệu sách nhỏ, cùng viết tiếp những dự định còn"
                     + " dang dở.",
                 "#A16F69");
+        PricingConfig pricing = PricingConfig.defaultConfig();
         Map<String, Showtime> shows = new LinkedHashMap<>();
         LocalDate first = LocalDate.now(clock);
         for (int day = 0; day < 7; day++)
@@ -77,9 +78,8 @@ final class SeedData {
                     String id = date + "-P" + room + "-" + slot;
                     String movieId = "M%02d".formatted(1 + (room * 2 + slot + day) % 6);
                     int hour = new int[] {9, 13, 17, 21}[slot];
-                    long price = date.getDayOfWeek().getValue() >= 6 ? 90000 : 75000;
-                    shows.put(
-                            id,
+                    String format = room == 3 && slot >= 2 ? "IMAX" : (room == 2 && slot == 1 ? "3D" : "2D");
+                    Showtime draft =
                             new Showtime(
                                     id,
                                     movieId,
@@ -87,7 +87,19 @@ final class SeedData {
                                     date.atTime(hour, 0),
                                     6,
                                     8,
-                                    price));
+                                    0,
+                                    format);
+                    shows.put(
+                            id,
+                            new Showtime(
+                                    draft.id(),
+                                    draft.movieId(),
+                                    draft.room(),
+                                    draft.startsAt(),
+                                    draft.rows(),
+                                    draft.columns(),
+                                    pricing.showNormalPrice(draft),
+                                    draft.format()));
                 }
         Map<String, User> users = new HashMap<>();
         users.put("khoa", new User("khoa", "Lê Văn Khoa", PasswordHasher.hash("Khoa@123"), false));
@@ -99,6 +111,7 @@ final class SeedData {
             // Một số ghế đặt mẫu có chủ sở hữu thật; không giả màu ghế trong giao diện.
             String id = "DEMO-%03d".formatted(++index);
             List<String> seats = index % 2 == 0 ? List.of("C4", "C5") : List.of("D3", "D4", "D5");
+            long total = seats.stream().mapToLong(s -> pricing.seatPrice(show, s)).sum();
             bookings.put(
                     id,
                     new Booking(
@@ -106,12 +119,12 @@ final class SeedData {
                             "linh",
                             show.id(),
                             seats,
-                            show.price() * seats.size(),
+                            total,
                             first.atStartOfDay(),
                             false,
                             id));
         }
-        return new State(users, movies, shows, bookings, 1);
+        return new State(users, movies, shows, bookings, pricing, 1);
     }
 
     private static void add(

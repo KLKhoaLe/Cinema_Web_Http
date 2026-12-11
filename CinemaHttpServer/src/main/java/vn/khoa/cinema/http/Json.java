@@ -37,13 +37,27 @@ final class Json {
         return obj(
                 "id", s.id(), "movieId", s.movieId(), "room", s.room(),
                 "startsAt", s.startsAt().toString(), "rows", s.rows(), "columns", s.columns(),
-                "price", s.price());
+                "price", s.price(), "format", s.format());
     }
 
     static Object seatMap(SeatMap m) {
         return obj(
                 "showtime", show(m.showtime()), "booked", new TreeSet<>(m.booked()),
-                "revision", m.revision());
+                "revision", m.revision(), "normalPrice", m.normalPrice(),
+                "vipPrice", m.vipPrice(), "couplePrice", m.couplePrice());
+    }
+
+    static Object pricing(PricingConfig p) {
+        return obj(
+                "basePrice", p.basePrice(),
+                "vipSurcharge", p.vipSurcharge(),
+                "coupleSurcharge", p.coupleSurcharge(),
+                "surcharge3D", p.surcharge3D(),
+                "surchargeIMAX", p.surchargeIMAX(),
+                "weekendSurcharge", p.weekendSurcharge(),
+                "holidaySurcharge", p.holidaySurcharge(),
+                "earlyLateDiscount", p.earlyLateDiscount(),
+                "holidays", p.holidays().stream().sorted().map(Object::toString).toList());
     }
 
     static Object booking(Booking b) {

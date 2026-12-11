@@ -60,6 +60,7 @@ final class FileStore implements AutoCloseable {
                                 state.movies(),
                                 shows,
                                 state.bookings(),
+                                state.pricing(),
                                 state.revision()));
         } catch (IOException | RuntimeException e) {
             close();
