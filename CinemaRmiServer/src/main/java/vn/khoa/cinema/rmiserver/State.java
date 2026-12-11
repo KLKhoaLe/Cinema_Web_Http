@@ -11,6 +11,7 @@ record State(
         Map<String, Movie> movies,
         Map<String, Showtime> shows,
         Map<String, Booking> bookings,
+        PricingConfig pricing,
         long revision)
         implements Serializable {
     State {
@@ -18,21 +19,26 @@ record State(
         movies = Map.copyOf(movies);
         shows = Map.copyOf(shows);
         bookings = Map.copyOf(bookings);
+        pricing = pricing == null ? PricingConfig.defaultConfig() : pricing;
     }
 
     State withUsers(Map<String, User> updated) {
-        return new State(updated, movies, shows, bookings, revision);
+        return new State(updated, movies, shows, bookings, pricing, revision);
     }
 
     State withMovies(Map<String, Movie> updated) {
-        return new State(users, updated, shows, bookings, revision + 1);
+        return new State(users, updated, shows, bookings, pricing, revision + 1);
     }
 
     State withShows(Map<String, Showtime> updated) {
-        return new State(users, movies, updated, bookings, revision + 1);
+        return new State(users, movies, updated, bookings, pricing, revision + 1);
     }
 
     State withBookings(Map<String, Booking> updated) {
-        return new State(users, movies, shows, updated, revision + 1);
+        return new State(users, movies, shows, updated, pricing, revision + 1);
+    }
+
+    State withPricing(PricingConfig updated) {
+        return new State(users, movies, shows, bookings, updated, revision + 1);
     }
 }

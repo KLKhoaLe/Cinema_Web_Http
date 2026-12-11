@@ -7,6 +7,7 @@ import vn.khoa.cinema.common.Models.*;
 
 import java.io.IOException;
 import java.rmi.RemoteException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.*;
@@ -119,7 +120,6 @@ final class ApiHandler implements HttpHandler {
                             LocalDateTime startsAt = parseDateTime(p.get("startsAt"));
                             int rows = parseInt(p.get("rows"), "Số hàng ghế không hợp lệ.");
                             int cols = parseInt(p.get("columns"), "Số cột ghế không hợp lệ.");
-                            long price = parseLong(p.get("price"), "Giá vé không hợp lệ.");
                             yield Json.show(
                                     rmi.call(
                                             r ->
@@ -130,13 +130,12 @@ final class ApiHandler implements HttpHandler {
                                                             startsAt,
                                                             rows,
                                                             cols,
-                                                            price)));
+                                                            p.get("format"))));
                         }
                         case "POST /api/admin/showtimes/update" -> {
                             LocalDateTime startsAt = parseDateTime(p.get("startsAt"));
                             int rows = parseInt(p.get("rows"), "Số hàng ghế không hợp lệ.");
                             int cols = parseInt(p.get("columns"), "Số cột ghế không hợp lệ.");
-                            long price = parseLong(p.get("price"), "Giá vé không hợp lệ.");
                             yield Json.show(
                                     rmi.call(
                                             r ->
@@ -148,7 +147,23 @@ final class ApiHandler implements HttpHandler {
                                                             startsAt,
                                                             rows,
                                                             cols,
-                                                            price)));
+                                                            p.get("format"))));
+                        }
+                        case "GET /api/admin/pricing" ->
+                                Json.pricing(rmi.call(r -> r.pricingConfig(token)));
+                        case "POST /api/admin/pricing" -> {
+                            PricingConfig cfg =
+                                    new PricingConfig(
+                                            parseLong(p.get("basePrice"), "Giá cơ bản không hợp lệ."),
+                                            parseLong(p.get("vipSurcharge"), "Phụ thu VIP không hợp lệ."),
+                                            parseLong(p.get("coupleSurcharge"), "Phụ thu ghế đôi không hợp lệ."),
+                                            parseLong(p.get("surcharge3D"), "Phụ thu 3D không hợp lệ."),
+                                            parseLong(p.get("surchargeIMAX"), "Phụ thu IMAX không hợp lệ."),
+                                            parseLong(p.get("weekendSurcharge"), "Phụ thu cuối tuần không hợp lệ."),
+                                            parseLong(p.get("holidaySurcharge"), "Phụ thu ngày lễ không hợp lệ."),
+                                            parseLong(p.get("earlyLateDiscount"), "Giảm giá suất sớm/muộn không hợp lệ."),
+                                            parseHolidays(p.get("holidays")));
+                            yield Json.pricing(rmi.call(r -> r.updatePricingConfig(token, cfg)));
                         }
                         case "POST /api/admin/showtimes/delete" -> {
                             rmi.call(
@@ -216,6 +231,21 @@ final class ApiHandler implements HttpHandler {
         } catch (DateTimeParseException e) {
             throw new CinemaException("VALIDATION", "Thời gian chiếu không hợp lệ.");
         }
+    }
+
+    private static Set<LocalDate> parseHolidays(String raw) throws CinemaException {
+        Set<LocalDate> set = new LinkedHashSet<>();
+        if (raw == null || raw.isBlank()) return set;
+        for (String part : raw.split("[,\\s]+")) {
+            String s = part.trim();
+            if (s.isEmpty()) continue;
+            try {
+                set.add(LocalDate.parse(s));
+            } catch (DateTimeParseException e) {
+                throw new CinemaException("VALIDATION", "Ngày lễ không hợp lệ (định dạng YYYY-MM-DD): " + s);
+            }
+        }
+        return set;
     }
 
     private static Object error(String code, String message) {
