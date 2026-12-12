@@ -103,8 +103,11 @@ async function enterApp() {
   const data = await api("/api/catalog");
   state.movies = new Map(data.movies.map((m) => [m.id, m]));
   state.shows = data.showtimes;
-  const dates = [...new Set(state.shows.map((s) => dateKey(s.startsAt)))].sort();
-  $("dateSelect").innerHTML = dates.map((d) => `<option value="${d}">${dayLabel(d)}</option>`).join("");
+  // Chỉ liệt kê những ngày còn ít nhất một suất đang mở bán (bỏ ngày đã qua / hết suất).
+  const dates = [...new Set(state.shows.filter((s) => !isClosed(s)).map((s) => dateKey(s.startsAt)))].sort();
+  $("dateSelect").innerHTML = dates.length
+    ? dates.map((d) => `<option value="${d}">${dayLabel(d)}</option>`).join("")
+    : `<option value="">Chưa có lịch chiếu</option>`;
   state.date = dates[0] || null;
   state.movieId = state.showId = null;
   switchView("booking");
@@ -136,6 +139,11 @@ function showsOf(movieId) {
   return state.shows.filter((s) => s.movieId === movieId && dateKey(s.startsAt) === state.date);
 }
 
+// Suất còn mở bán của phim trong ngày đang chọn.
+function openShowsOf(movieId) {
+  return showsOf(movieId).filter((s) => !isClosed(s));
+}
+
 function poster(m) {
   return `<div class="poster" style="background:linear-gradient(160deg, ${esc(m.color)}, #1d2a30)">
     <span class="tag">CINEMA ORIGINAL</span>
@@ -144,8 +152,9 @@ function poster(m) {
 
 function renderMovies() {
   const q = $("search").value.trim().toLowerCase();
+  // Phim không có suất (còn mở bán) trong ngày đang chọn thì không hiển thị.
   const list = [...state.movies.values()].filter((m) =>
-    showsOf(m.id).length > 0 && (!q || (m.title + " " + m.genre).toLowerCase().includes(q)));
+    openShowsOf(m.id).length > 0 && (!q || (m.title + " " + m.genre).toLowerCase().includes(q)));
   $("movieList").innerHTML = list.length ? list.map((m) => `
     <div class="movie ${m.id === state.movieId ? "active" : ""}" data-id="${esc(m.id)}">
       ${poster(m)}
@@ -153,9 +162,9 @@ function renderMovies() {
         <h3>${esc(m.title)}</h3>
         <div class="meta">${esc(m.genre)}</div>
         <div class="meta">${m.minutes} phút / ${esc(m.rating)}</div>
-        <div class="count">${showsOf(m.id).length} suất chiếu</div>
+        <div class="count">${openShowsOf(m.id).length} suất chiếu</div>
       </div>
-    </div>`).join("") : `<div class="panel empty">Không có phim phù hợp.</div>`;
+    </div>`).join("") : `<div class="panel empty">${q ? "Không có phim phù hợp." : "Ngày này chưa có suất chiếu."}</div>`;
   $("movieList").querySelectorAll(".movie").forEach((el) => el.addEventListener("click", () => {
     state.movieId = el.dataset.id;
     state.showId = null;
@@ -171,7 +180,7 @@ function isClosed(show) {
 
 function renderDetail() {
   const m = state.movies.get(state.movieId);
-  const valid = m && showsOf(m.id).length > 0;
+  const valid = m && openShowsOf(m.id).length > 0;
   $("emptyPick").classList.toggle("hidden", valid);
   $("movieDetail").classList.toggle("hidden", !valid);
   if (!valid) { state.movieId = null; selectShow(null); return; }
@@ -282,6 +291,22 @@ function startPolling() {
 function stopPolling() { clearInterval(state.timer); state.timer = null; }
 
 // ---------------- Vé của tôi ----------------
+// Trạng thái vé:
+//  - Đã hủy       : người dùng đã hủy.
+//  - Hết hiệu lực : suất chiếu đã kết thúc (giờ chiếu + thời lượng phim đã qua).
+//  - Đang chiếu   : phim đang chiếu.
+//  - Hiệu lực     : suất chiếu chưa bắt đầu.
+function ticketStatus(b, show, movie) {
+  if (b.cancelled) return { label: "Đã hủy", css: "cancelled", order: 3 };
+  if (!show) return { label: "Hết hiệu lực", css: "expired", order: 2 };
+  const start = new Date(show.startsAt).getTime();
+  const end = start + (movie ? movie.minutes : 0) * 60000;
+  const now = Date.now();
+  if (now >= end) return { label: "Hết hiệu lực", css: "expired", order: 2 };
+  if (now >= start) return { label: "Đang chiếu", css: "playing", order: 1 };
+  return { label: "Hiệu lực", css: "", order: 0 };
+}
+
 async function loadTickets() {
   const box = $("ticketList");
   box.innerHTML = `<div class="muted">Đang tải...</div>`;
@@ -289,13 +314,17 @@ async function loadTickets() {
     const list = await api("/api/bookings");
     synced(true);
     if (!list.length) { box.innerHTML = `<div class="panel empty">Bạn chưa có vé nào.</div>`; return; }
-    box.innerHTML = list.map((b) => {
+    // Vé còn hiệu lực / đang chiếu lên đầu, sau đó vé hết hiệu lực, cuối cùng vé đã hủy.
+    const items = list.map((b) => {
       const show = state.shows.find((s) => s.id === b.showtimeId);
       const movie = show && state.movies.get(show.movieId);
+      return { b, show, movie, status: ticketStatus(b, show, movie) };
+    }).sort((x, y) => x.status.order - y.status.order);
+    box.innerHTML = items.map(({ b, show, movie, status }) => {
       const canCancel = !b.cancelled && show && new Date(show.startsAt).getTime() - 30 * 60000 > Date.now();
-      return `<div class="ticket ${b.cancelled ? "cancelled" : ""}">
+      return `<div class="ticket ${status.css}">
         <div class="row" style="margin:0"><h3>${esc(movie ? movie.title : b.showtimeId)}</h3>
-          <span class="badge ${b.cancelled ? "off" : ""}">${b.cancelled ? "Đã hủy" : "Hiệu lực"}</span></div>
+          <span class="badge ${status.css}">${status.label}</span></div>
         <div class="muted">${show ? `${dayLabel(dateKey(show.startsAt))} • ${hhmm(show.startsAt)} • ${esc(show.room)}` : ""}</div>
         <div>Ghế: <b>${b.seats.map(esc).join(", ")}</b></div>
         <div class="muted small">Mã: ${esc(b.id)}</div>

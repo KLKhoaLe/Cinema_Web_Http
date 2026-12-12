@@ -5,7 +5,10 @@ import vn.khoa.cinema.common.Models.*;
 import java.time.*;
 import java.util.*;
 
-/** Phim hư cấu để demo, lịch 7 ngày, 3 phòng. Không phụ thuộc API hoặc Internet. */
+/**
+ * Phim hư cấu để demo, lịch {@link #DAYS_AHEAD} ngày, 3 phòng. Mỗi ngày chỉ chiếu một số phim.
+ * Không phụ thuộc API hoặc Internet.
+ */
 final class SeedData {
     static State create(Clock clock) {
         Map<String, Movie> movies = new LinkedHashMap<>();
@@ -70,47 +73,67 @@ final class SeedData {
                 "#A16F69");
         Map<String, Showtime> shows = new LinkedHashMap<>();
         LocalDate first = LocalDate.now(clock);
-        for (int day = 0; day < 7; day++)
-            for (int room = 1; room <= 3; room++)
-                for (int slot = 0; slot < 4; slot++) {
-                    LocalDate date = first.plusDays(day);
-                    String id = date + "-P" + room + "-" + slot;
-                    String movieId = "M%02d".formatted(1 + (room * 2 + slot + day) % 6);
-                    int hour = new int[] {9, 13, 17, 21}[slot];
-                    long price = date.getDayOfWeek().getValue() >= 6 ? 90000 : 75000;
-                    shows.put(
-                            id,
-                            new Showtime(
-                                    id,
-                                    movieId,
-                                    "Phòng 0" + room,
-                                    date.atTime(hour, 0),
-                                    6,
-                                    8,
-                                    price));
-                }
+        for (int day = 0; day < DAYS_AHEAD; day++) shows.putAll(showsFor(first.plusDays(day)));
         Map<String, User> users = new HashMap<>();
         users.put("khoa", new User("khoa", "Lê Văn Khoa", PasswordHasher.hash("Khoa@123")));
         users.put("linh", new User("linh", "Nguyễn Linh", PasswordHasher.hash("Linh@123")));
         Map<String, Booking> bookings = new HashMap<>();
-        int index = 0;
         for (Showtime show : shows.values()) {
-            // Một số ghế đặt mẫu có chủ sở hữu thật; không giả màu ghế trong giao diện.
-            String id = "DEMO-%03d".formatted(++index);
-            List<String> seats = index % 2 == 0 ? List.of("C4", "C5") : List.of("D3", "D4", "D5");
-            bookings.put(
-                    id,
-                    new Booking(
-                            id,
-                            "linh",
-                            show.id(),
-                            seats,
-                            show.price() * seats.size(),
-                            first.atStartOfDay(),
-                            false,
-                            id));
+            Booking demo = demoBooking(show, first.atStartOfDay());
+            bookings.put(demo.id(), demo);
         }
         return new State(users, movies, shows, bookings, 1);
+    }
+
+    /** Số ngày lịch chiếu luôn có sẵn tính từ hôm nay. */
+    static final int DAYS_AHEAD = 21;
+
+    private static final String[] MOVIE_IDS = {"M01", "M02", "M03", "M04", "M05", "M06"};
+    private static final int[] HOURS = {9, 13, 17, 21};
+
+    /**
+     * Lịch của một ngày. Mỗi ngày chỉ chiếu 3–4 phim (xoay vòng theo ngày), nên phim không có
+     * suất trong ngày sẽ không xuất hiện ở danh sách. Kết quả chỉ phụ thuộc vào ngày, không phụ
+     * thuộc thời điểm khởi động server, nên chạy lại bao nhiêu lần cũng ra cùng một lịch.
+     */
+    static Map<String, Showtime> showsFor(LocalDate date) {
+        int e = (int) Math.floorMod(date.toEpochDay(), 42L);
+        boolean weekend = date.getDayOfWeek().getValue() >= 6;
+        int count = weekend ? 4 : 3;
+        int offset = Math.floorMod(e * 5, MOVIE_IDS.length);
+        List<String> today = new ArrayList<>();
+        for (int i = 0; i < count; i++) today.add(MOVIE_IDS[(offset + i) % MOVIE_IDS.length]);
+        long price = weekend ? 90000 : 75000;
+        Map<String, Showtime> shows = new LinkedHashMap<>();
+        for (int room = 1; room <= 3; room++)
+            for (int slot = 0; slot < HOURS.length; slot++) {
+                // Ngày thường phòng 3 không chiếu suất sáng.
+                if (!weekend && room == 3 && slot == 0) continue;
+                String id = date + "-P" + room + "-" + slot;
+                String movieId = today.get((room * HOURS.length + slot + e) % count);
+                shows.put(
+                        id,
+                        new Showtime(
+                                id,
+                                movieId,
+                                "Phòng 0" + room,
+                                date.atTime(HOURS[slot], 0),
+                                6,
+                                8,
+                                price));
+            }
+        return shows;
+    }
+
+    /** Một số ghế đặt mẫu có chủ sở hữu thật; không giả màu ghế trong giao diện. */
+    static Booking demoBooking(Showtime show, LocalDateTime createdAt) {
+        String id = "DEMO-" + show.id();
+        List<String> seats =
+                Math.floorMod(show.id().hashCode(), 2) == 0
+                        ? List.of("C4", "C5")
+                        : List.of("D3", "D4", "D5");
+        return new Booking(
+                id, "linh", show.id(), seats, show.price() * seats.size(), createdAt, false, id);
     }
 
     private static void add(

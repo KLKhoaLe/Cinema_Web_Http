@@ -91,7 +91,11 @@ button, input, select { font: inherit; color: inherit; }
 .ticket h3 { margin: 0; }
 .ticket .row { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-top: 6px; }
 .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 10px; background: var(--pale); color: var(--accent); }
-.badge.off { background: #f1e3e3; color: var(--danger); }
+.badge.off, .badge.cancelled { background: #f1e3e3; color: var(--danger); }
+.ticket.expired { border-left-color: #b5b5b5; opacity: .75; }
+.badge.expired { background: #ececec; color: #6b6b6b; }
+.ticket.playing { border-left-color: #d08a2e; }
+.badge.playing { background: #fbefdc; color: #a8661a; }
 
 .foot { display: flex; justify-content: space-between; font-size: 12px; flex-wrap: wrap; gap: 8px; }
 .sync { color: var(--accent); }

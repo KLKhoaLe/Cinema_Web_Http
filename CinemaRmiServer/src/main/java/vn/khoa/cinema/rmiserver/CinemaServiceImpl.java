@@ -15,10 +15,12 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
     private final FileStore store;
     private final Clock clock;
     private final Map<String, LoginSession> sessions = new ConcurrentHashMap<>();
+    private LocalDate scheduleCheckedOn; // chỉ truy cập trong synchronized(store)
 
     public CinemaServiceImpl(java.nio.file.Path data, Clock clock) throws IOException {
         this.clock = clock;
         this.store = new FileStore(data, clock);
+        this.scheduleCheckedOn = LocalDate.now(clock);
     }
 
     @Override
@@ -135,6 +137,16 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
     public List<Showtime> showtimes(String token) throws CinemaException {
         user(token);
         synchronized (store) {
+            // Server chạy qua ngày mới -> tự bổ sung lịch, không cần khởi động lại.
+            LocalDate today = LocalDate.now(clock);
+            if (!today.equals(scheduleCheckedOn)) {
+                try {
+                    store.ensureSchedule(now());
+                    scheduleCheckedOn = today;
+                } catch (IOException e) {
+                    System.err.println("SCHEDULE UPDATE FAILED: " + e);
+                }
+            }
             return store.current().shows().values().stream()
                     .sorted(Comparator.comparing(Showtime::startsAt).thenComparing(Showtime::room))
                     .toList();
