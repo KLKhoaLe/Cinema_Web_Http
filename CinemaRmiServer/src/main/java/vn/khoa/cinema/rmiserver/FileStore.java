@@ -41,10 +41,21 @@ final class FileStore implements AutoCloseable {
                             ObjectInputFilter.Config.createFilter(
                                     "maxdepth=30;maxrefs=1000000;maxbytes=50000000;vn.khoa.cinema.**;java.base/*;!*"));
                     state = (State) input.readObject();
+                } catch (InvalidClassException e) {
+                    System.out.println("[RMI] Cập nhật định dạng dữ liệu mới (thêm phân quyền admin).");
+                    commit(SeedData.create(clock));
                 } catch (ClassNotFoundException | ClassCastException e) {
                     throw new IOException("File dữ liệu không hợp lệ.", e);
                 }
             } else commit(SeedData.create(clock));
+            // Bổ sung tài khoản admin mặc định nếu dữ liệu cũ chưa có.
+            if (!state.users().containsKey("admin")) {
+                State fresh = SeedData.create(clock);
+                Map<String, User> users = new HashMap<>(state.users());
+                users.put("admin", fresh.users().get("admin"));
+                commit(state.withUsers(users));
+            }
+            // Bổ sung lịch cho những ngày tới còn trống.
             ensureSchedule(LocalDateTime.now(clock));
         } catch (IOException | RuntimeException e) {
             close();
@@ -56,53 +67,28 @@ final class FileStore implements AutoCloseable {
      * Đảm bảo luôn có lịch chiếu cho {@link SeedData#DAYS_AHEAD} ngày tới. Gọi trong
      * synchronized(store).
      *
-     * <ul>
-     *   <li>Ngày chưa có lịch: thêm lịch mới (kèm vài ghế đặt mẫu).
-     *   <li>Suất chưa chiếu và chưa có vé của người dùng thật: cập nhật theo lịch mới.
-     *   <li>Suất đã chiếu hoặc đã có người đặt: giữ nguyên, không đụng vào vé.
-     * </ul>
+     * <p>Chỉ tạo lịch cho NGÀY CHƯA CÓ SUẤT NÀO. Ngày đã có suất (kể cả suất admin thêm / sửa)
+     * thì giữ nguyên hoàn toàn, nên không ghi đè thay đổi của trang quản trị. Bỏ qua phim đã bị
+     * admin xóa; giá tính theo bảng giá hiện tại.
      */
     void ensureSchedule(LocalDateTime now) throws IOException {
         LocalDate today = now.toLocalDate();
         LocalDate end = today.plusDays(SeedData.DAYS_AHEAD);
-        Map<String, Showtime> wanted = new HashMap<>();
-        for (LocalDate d = today; d.isBefore(end); d = d.plusDays(1))
-            wanted.putAll(SeedData.showsFor(d));
-
-        Set<String> realBooked = new HashSet<>();
-        for (Booking b : state.bookings().values())
-            if (!b.id().startsWith("DEMO-")) realBooked.add(b.showtimeId());
+        Set<LocalDate> scheduledDays = new HashSet<>();
+        for (Showtime s : state.shows().values()) scheduledDays.add(s.startsAt().toLocalDate());
 
         Map<String, Showtime> shows = new HashMap<>(state.shows());
         Map<String, Booking> bookings = new HashMap<>(state.bookings());
         boolean changed = false;
-
-        // Bỏ các suất cũ không còn trong lịch mới (chỉ khi chưa chiếu và chưa ai đặt thật).
-        for (Showtime old : state.shows().values()) {
-            LocalDate date = old.startsAt().toLocalDate();
-            boolean inRange = !date.isBefore(today) && date.isBefore(end);
-            if (inRange
-                    && !wanted.containsKey(old.id())
-                    && old.startsAt().isAfter(now)
-                    && !realBooked.contains(old.id())) {
-                shows.remove(old.id());
-                bookings.values().removeIf(b -> b.showtimeId().equals(old.id()));
-                changed = true;
-            }
-        }
-        // Thêm / cập nhật theo lịch mới.
-        for (Showtime show : wanted.values()) {
-            Showtime old = shows.get(show.id());
-            if (old == null) {
+        for (LocalDate d = today; d.isBefore(end); d = d.plusDays(1)) {
+            if (scheduledDays.contains(d)) continue;
+            for (Showtime show : SeedData.showsFor(d, state.pricing()).values()) {
                 if (!show.startsAt().isAfter(now)) continue; // không tạo suất đã qua
+                if (!state.movies().containsKey(show.movieId())) continue; // phim đã bị xóa
+                if (shows.containsKey(show.id())) continue;
                 shows.put(show.id(), show);
-                Booking demo = SeedData.demoBooking(show, now);
+                Booking demo = SeedData.demoBooking(show, state.pricing(), now);
                 bookings.put(demo.id(), demo);
-                changed = true;
-            } else if (!old.equals(show)
-                    && old.startsAt().isAfter(now)
-                    && !realBooked.contains(old.id())) {
-                shows.put(show.id(), show);
                 changed = true;
             }
         }
@@ -113,6 +99,7 @@ final class FileStore implements AutoCloseable {
                             state.movies(),
                             shows,
                             bookings,
+                            state.pricing(),
                             state.revision() + 1));
     }
 

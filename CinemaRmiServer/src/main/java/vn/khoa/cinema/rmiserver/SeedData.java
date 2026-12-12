@@ -71,18 +71,21 @@ final class SeedData {
                 "Hai người xa lạ gặp nhau tại một hiệu sách nhỏ, cùng viết tiếp những dự định còn"
                     + " dang dở.",
                 "#A16F69");
+        PricingConfig pricing = PricingConfig.defaultConfig();
         Map<String, Showtime> shows = new LinkedHashMap<>();
         LocalDate first = LocalDate.now(clock);
-        for (int day = 0; day < DAYS_AHEAD; day++) shows.putAll(showsFor(first.plusDays(day)));
+        for (int day = 0; day < DAYS_AHEAD; day++)
+            shows.putAll(showsFor(first.plusDays(day), pricing));
         Map<String, User> users = new HashMap<>();
-        users.put("khoa", new User("khoa", "Lê Văn Khoa", PasswordHasher.hash("Khoa@123")));
-        users.put("linh", new User("linh", "Nguyễn Linh", PasswordHasher.hash("Linh@123")));
+        users.put("khoa", new User("khoa", "Lê Văn Khoa", PasswordHasher.hash("Khoa@123"), false));
+        users.put("linh", new User("linh", "Nguyễn Linh", PasswordHasher.hash("Linh@123"), false));
+        users.put("admin", new User("admin", "Quản trị viên", PasswordHasher.hash("Admin@123"), true));
         Map<String, Booking> bookings = new HashMap<>();
         for (Showtime show : shows.values()) {
-            Booking demo = demoBooking(show, first.atStartOfDay());
+            Booking demo = demoBooking(show, pricing, first.atStartOfDay());
             bookings.put(demo.id(), demo);
         }
-        return new State(users, movies, shows, bookings, 1);
+        return new State(users, movies, shows, bookings, pricing, 1);
     }
 
     /** Số ngày lịch chiếu luôn có sẵn tính từ hôm nay. */
@@ -96,14 +99,13 @@ final class SeedData {
      * suất trong ngày sẽ không xuất hiện ở danh sách. Kết quả chỉ phụ thuộc vào ngày, không phụ
      * thuộc thời điểm khởi động server, nên chạy lại bao nhiêu lần cũng ra cùng một lịch.
      */
-    static Map<String, Showtime> showsFor(LocalDate date) {
+    static Map<String, Showtime> showsFor(LocalDate date, PricingConfig pricing) {
         int e = (int) Math.floorMod(date.toEpochDay(), 42L);
         boolean weekend = date.getDayOfWeek().getValue() >= 6;
         int count = weekend ? 4 : 3;
         int offset = Math.floorMod(e * 5, MOVIE_IDS.length);
         List<String> today = new ArrayList<>();
         for (int i = 0; i < count; i++) today.add(MOVIE_IDS[(offset + i) % MOVIE_IDS.length]);
-        long price = weekend ? 90000 : 75000;
         Map<String, Showtime> shows = new LinkedHashMap<>();
         for (int room = 1; room <= 3; room++)
             for (int slot = 0; slot < HOURS.length; slot++) {
@@ -111,8 +113,9 @@ final class SeedData {
                 if (!weekend && room == 3 && slot == 0) continue;
                 String id = date + "-P" + room + "-" + slot;
                 String movieId = today.get((room * HOURS.length + slot + e) % count);
-                shows.put(
-                        id,
+                String format =
+                        room == 3 && slot >= 2 ? "IMAX" : (room == 2 && slot == 1 ? "3D" : "2D");
+                Showtime draft =
                         new Showtime(
                                 id,
                                 movieId,
@@ -120,20 +123,32 @@ final class SeedData {
                                 date.atTime(HOURS[slot], 0),
                                 6,
                                 8,
-                                price));
+                                0,
+                                format);
+                shows.put(
+                        id,
+                        new Showtime(
+                                draft.id(),
+                                draft.movieId(),
+                                draft.room(),
+                                draft.startsAt(),
+                                draft.rows(),
+                                draft.columns(),
+                                pricing.showNormalPrice(draft),
+                                draft.format()));
             }
         return shows;
     }
 
     /** Một số ghế đặt mẫu có chủ sở hữu thật; không giả màu ghế trong giao diện. */
-    static Booking demoBooking(Showtime show, LocalDateTime createdAt) {
+    static Booking demoBooking(Showtime show, PricingConfig pricing, LocalDateTime createdAt) {
         String id = "DEMO-" + show.id();
         List<String> seats =
                 Math.floorMod(show.id().hashCode(), 2) == 0
                         ? List.of("C4", "C5")
                         : List.of("D3", "D4", "D5");
-        return new Booking(
-                id, "linh", show.id(), seats, show.price() * seats.size(), createdAt, false, id);
+        long total = seats.stream().mapToLong(s -> pricing.seatPrice(show, s)).sum();
+        return new Booking(id, "linh", show.id(), seats, total, createdAt, false, id);
     }
 
     private static void add(

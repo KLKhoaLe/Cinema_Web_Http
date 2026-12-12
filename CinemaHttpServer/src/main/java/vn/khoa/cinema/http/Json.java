@@ -15,7 +15,16 @@ final class Json {
     }
 
     static Object session(Session s) {
-        return obj("username", s.username(), "displayName", s.displayName());
+        return obj("username", s.username(), "displayName", s.displayName(), "admin", s.admin());
+    }
+
+    static Object adminStats(AdminStats s) {
+        return obj(
+                "movieCount", s.movieCount(),
+                "showtimeCount", s.showtimeCount(),
+                "activeBookingCount", s.activeBookingCount(),
+                "cancelledBookingCount", s.cancelledBookingCount(),
+                "totalRevenue", s.totalRevenue());
     }
 
     static Object movie(Movie m) {
@@ -28,18 +37,33 @@ final class Json {
         return obj(
                 "id", s.id(), "movieId", s.movieId(), "room", s.room(),
                 "startsAt", s.startsAt().toString(), "rows", s.rows(), "columns", s.columns(),
-                "price", s.price());
+                "price", s.price(), "format", s.format());
     }
 
     static Object seatMap(SeatMap m) {
         return obj(
                 "showtime", show(m.showtime()), "booked", new TreeSet<>(m.booked()),
-                "revision", m.revision());
+                "revision", m.revision(), "normalPrice", m.normalPrice(),
+                "vipPrice", m.vipPrice(), "couplePrice", m.couplePrice());
+    }
+
+    static Object pricing(PricingConfig p) {
+        return obj(
+                "basePrice", p.basePrice(),
+                "vipSurcharge", p.vipSurcharge(),
+                "coupleSurcharge", p.coupleSurcharge(),
+                "surcharge3D", p.surcharge3D(),
+                "surchargeIMAX", p.surchargeIMAX(),
+                "weekendSurcharge", p.weekendSurcharge(),
+                "holidaySurcharge", p.holidaySurcharge(),
+                "earlyLateDiscount", p.earlyLateDiscount(),
+                "holidays", p.holidays().stream().sorted().map(Object::toString).toList());
     }
 
     static Object booking(Booking b) {
         return obj(
-                "id", b.id(), "showtimeId", b.showtimeId(), "seats", b.seats(), "total", b.total(),
+                "id", b.id(), "username", b.username(), "showtimeId", b.showtimeId(),
+                "seats", b.seats(), "total", b.total(),
                 "createdAt", b.createdAt().toString(), "cancelled", b.cancelled());
     }
 

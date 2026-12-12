@@ -7,6 +7,9 @@ import vn.khoa.cinema.common.Models.*;
 
 import java.io.IOException;
 import java.rmi.RemoteException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 /**
@@ -74,13 +77,120 @@ final class ApiHandler implements HttpHandler {
                                 rmi.call(r -> r.myBookings(token)).stream().map(Json::booking).toList();
                         case "POST /api/cancel" ->
                                 Json.booking(rmi.call(r -> r.cancel(token, p.get("bookingId"))));
+                        case "GET /api/admin/stats" ->
+                                Json.adminStats(rmi.call(r -> r.adminStats(token)));
+                        case "POST /api/admin/movies/add" -> {
+                            int minutes = parseInt(p.get("minutes"), "Thời lượng phim không hợp lệ.");
+                            yield Json.movie(
+                                    rmi.call(
+                                            r ->
+                                                    r.addMovie(
+                                                            token,
+                                                            p.get("title"),
+                                                            p.get("genre"),
+                                                            minutes,
+                                                            p.get("rating"),
+                                                            p.get("description"),
+                                                            p.get("color"))));
+                        }
+                        case "POST /api/admin/movies/update" -> {
+                            int minutes = parseInt(p.get("minutes"), "Thời lượng phim không hợp lệ.");
+                            yield Json.movie(
+                                    rmi.call(
+                                            r ->
+                                                    r.updateMovie(
+                                                            token,
+                                                            p.get("movieId"),
+                                                            p.get("title"),
+                                                            p.get("genre"),
+                                                            minutes,
+                                                            p.get("rating"),
+                                                            p.get("description"),
+                                                            p.get("color"))));
+                        }
+                        case "POST /api/admin/movies/delete" -> {
+                            rmi.call(
+                                    r -> {
+                                        r.deleteMovie(token, p.get("movieId"));
+                                        return null;
+                                    });
+                            yield Json.obj("ok", true);
+                        }
+                        case "POST /api/admin/showtimes/add" -> {
+                            LocalDateTime startsAt = parseDateTime(p.get("startsAt"));
+                            int rows = parseInt(p.get("rows"), "Số hàng ghế không hợp lệ.");
+                            int cols = parseInt(p.get("columns"), "Số cột ghế không hợp lệ.");
+                            yield Json.show(
+                                    rmi.call(
+                                            r ->
+                                                    r.addShowtime(
+                                                            token,
+                                                            p.get("movieId"),
+                                                            p.get("room"),
+                                                            startsAt,
+                                                            rows,
+                                                            cols,
+                                                            p.get("format"))));
+                        }
+                        case "POST /api/admin/showtimes/update" -> {
+                            LocalDateTime startsAt = parseDateTime(p.get("startsAt"));
+                            int rows = parseInt(p.get("rows"), "Số hàng ghế không hợp lệ.");
+                            int cols = parseInt(p.get("columns"), "Số cột ghế không hợp lệ.");
+                            yield Json.show(
+                                    rmi.call(
+                                            r ->
+                                                    r.updateShowtime(
+                                                            token,
+                                                            p.get("showtimeId"),
+                                                            p.get("movieId"),
+                                                            p.get("room"),
+                                                            startsAt,
+                                                            rows,
+                                                            cols,
+                                                            p.get("format"))));
+                        }
+                        case "GET /api/admin/pricing" ->
+                                Json.pricing(rmi.call(r -> r.pricingConfig(token)));
+                        case "POST /api/admin/pricing" -> {
+                            PricingConfig cfg =
+                                    new PricingConfig(
+                                            parseLong(p.get("basePrice"), "Giá cơ bản không hợp lệ."),
+                                            parseLong(p.get("vipSurcharge"), "Phụ thu VIP không hợp lệ."),
+                                            parseLong(p.get("coupleSurcharge"), "Phụ thu ghế đôi không hợp lệ."),
+                                            parseLong(p.get("surcharge3D"), "Phụ thu 3D không hợp lệ."),
+                                            parseLong(p.get("surchargeIMAX"), "Phụ thu IMAX không hợp lệ."),
+                                            parseLong(p.get("weekendSurcharge"), "Phụ thu cuối tuần không hợp lệ."),
+                                            parseLong(p.get("holidaySurcharge"), "Phụ thu ngày lễ không hợp lệ."),
+                                            parseLong(p.get("earlyLateDiscount"), "Giảm giá suất sớm/muộn không hợp lệ."),
+                                            parseHolidays(p.get("holidays")));
+                            yield Json.pricing(rmi.call(r -> r.updatePricingConfig(token, cfg)));
+                        }
+                        case "POST /api/admin/showtimes/delete" -> {
+                            rmi.call(
+                                    r -> {
+                                        r.deleteShowtime(token, p.get("showtimeId"));
+                                        return null;
+                                    });
+                            yield Json.obj("ok", true);
+                        }
+                        case "GET /api/admin/bookings" ->
+                                rmi.call(r -> r.allBookings(token)).stream().map(Json::booking).toList();
+                        case "POST /api/admin/bookings/cancel" ->
+                                Json.booking(rmi.call(r -> r.adminCancel(token, p.get("bookingId"))));
                         default -> null;
                     };
             if (result == null && !route.equals("POST /api/logout"))
                 HttpUtil.json(ex, 404, error("NOT_FOUND", "Không có API " + route));
             else HttpUtil.json(ex, 200, result);
         } catch (CinemaException e) {
-            int status = e.code().equals("AUTH") ? 401 : e.code().equals("SEAT_TAKEN") ? 409 : 400;
+            int status =
+                    switch (e.code()) {
+                        case "AUTH" -> 401;
+                        case "FORBIDDEN" -> 403;
+                        case "SEAT_TAKEN", "CONFLICT", "IN_USE" -> 409;
+                        case "NOT_FOUND" -> 404;
+                        default -> 400;
+                    };
             if (status == 401) HttpUtil.setToken(ex, null);
             HttpUtil.json(ex, status, error(e.code(), e.getMessage()));
         } catch (RemoteException e) {
@@ -97,6 +207,45 @@ final class ApiHandler implements HttpHandler {
         String origin = ex.getRequestHeaders().getFirst("Origin");
         String host = ex.getRequestHeaders().getFirst("Host");
         return origin == null || host == null || origin.equals("http://" + host);
+    }
+
+    private static int parseInt(String raw, String msg) throws CinemaException {
+        try {
+            return Integer.parseInt(raw == null ? "" : raw.trim());
+        } catch (NumberFormatException e) {
+            throw new CinemaException("VALIDATION", msg);
+        }
+    }
+
+    private static long parseLong(String raw, String msg) throws CinemaException {
+        try {
+            return Long.parseLong(raw == null ? "" : raw.trim());
+        } catch (NumberFormatException e) {
+            throw new CinemaException("VALIDATION", msg);
+        }
+    }
+
+    private static LocalDateTime parseDateTime(String raw) throws CinemaException {
+        try {
+            return LocalDateTime.parse(raw == null ? "" : raw.trim());
+        } catch (DateTimeParseException e) {
+            throw new CinemaException("VALIDATION", "Thời gian chiếu không hợp lệ.");
+        }
+    }
+
+    private static Set<LocalDate> parseHolidays(String raw) throws CinemaException {
+        Set<LocalDate> set = new LinkedHashSet<>();
+        if (raw == null || raw.isBlank()) return set;
+        for (String part : raw.split("[,\\s]+")) {
+            String s = part.trim();
+            if (s.isEmpty()) continue;
+            try {
+                set.add(LocalDate.parse(s));
+            } catch (DateTimeParseException e) {
+                throw new CinemaException("VALIDATION", "Ngày lễ không hợp lệ (định dạng YYYY-MM-DD): " + s);
+            }
+        }
+        return set;
     }
 
     private static Object error(String code, String message) {

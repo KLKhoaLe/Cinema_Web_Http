@@ -76,7 +76,7 @@ public final class RmiServerMain {
         System.out.println("Registry / Service : " + Network.REGISTRY_PORT + " / " + Network.SERVICE_PORT + " (TCP)");
         System.out.println("LAN discovery      : " + Network.DISCOVERY_PORT + " (UDP)");
         System.out.println("File lưu trữ       : " + data.toAbsolutePath().resolve("cinema.bin"));
-        System.out.println("Tài khoản demo     : khoa / Khoa@123  |  linh / Linh@123");
+        System.out.println("Tài khoản demo     : khoa / Khoa@123  |  linh / Linh@123  |  admin / Admin@123 (Admin)");
         System.out.println("Tiếp theo: chạy CinemaHttpServer. Ctrl+C / Stop để dừng.");
         System.out.println("--------------------------------------------------");
     }
