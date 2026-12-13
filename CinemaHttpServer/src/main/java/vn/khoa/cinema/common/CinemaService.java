@@ -71,8 +71,7 @@ public interface CinemaService extends Remote {
             String room,
             LocalDateTime startsAt,
             int rows,
-            int columns,
-            String format)
+            int columns)
             throws RemoteException, CinemaException;
 
     Showtime updateShowtime(
@@ -82,8 +81,7 @@ public interface CinemaService extends Remote {
             String room,
             LocalDateTime startsAt,
             int rows,
-            int columns,
-            String format)
+            int columns)
             throws RemoteException, CinemaException;
 
     void deleteShowtime(String token, String showtimeId) throws RemoteException, CinemaException;
@@ -92,6 +90,12 @@ public interface CinemaService extends Remote {
 
     PricingConfig updatePricingConfig(String token, PricingConfig config)
             throws RemoteException, CinemaException;
+
+    List<String> rooms(String token) throws RemoteException, CinemaException;
+
+    List<String> addRoom(String token, String roomName) throws RemoteException, CinemaException;
+
+    List<String> deleteRoom(String token, String roomName) throws RemoteException, CinemaException;
 
     List<Booking> allBookings(String token) throws RemoteException, CinemaException;
 

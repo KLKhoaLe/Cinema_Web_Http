@@ -106,80 +106,72 @@
 
   <!-- Quản trị (Admin) -->
   <main id="adminView" class="admin hidden">
-    <div class="admin-head">
-      <h2>Bảng điều khiển quản trị</h2>
-      <div class="admin-tabs">
-        <button type="button" class="btn admin-tab active" data-atab="movies">Phim</button>
-        <button type="button" class="btn admin-tab" data-atab="shows">Suất chiếu</button>
-        <button type="button" class="btn admin-tab" data-atab="pricing">Bảng giá</button>
-        <button type="button" class="btn admin-tab" data-atab="bookings">Tất cả vé</button>
+    <aside class="admin-sidebar">
+      <div class="admin-profile">
+        <div class="admin-avatar" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+        </div>
+        <div class="admin-role-title">Quản trị viên</div>
+        <span class="admin-role-badge">ADMIN PORTAL</span>
       </div>
-    </div>
 
-    <div id="adminStats" class="stats-grid"></div>
+      <nav class="admin-nav" aria-label="Menu quản trị">
+        <div class="admin-nav-label">QUẢN LÝ</div>
+        <button type="button" class="btn admin-tab active" data-atab="movies">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>
+          <span>Quản lý Phim</span>
+        </button>
+        <button type="button" class="btn admin-tab" data-atab="shows">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Suất chiếu</span>
+        </button>
+        <button type="button" class="btn admin-tab" data-atab="rooms">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z"/></svg>
+          <span>Quản lý Phòng</span>
+        </button>
+        <button type="button" class="btn admin-tab" data-atab="pricing">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          <span>Bảng giá vé</span>
+        </button>
+        <button type="button" class="btn admin-tab" data-atab="bookings">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>
+          <span>Tất cả vé</span>
+        </button>
+      </nav>
+
+      <div class="admin-sidebar-foot">
+        <div class="muted small">Rạp Cinema • 5 phòng chiếu</div>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <div class="admin-head">
+        <div>
+          <h2>Bảng điều khiển quản trị</h2>
+          <div class="muted small">Theo dõi doanh thu và vận hành phim, lịch chiếu, bảng giá</div>
+        </div>
+      </div>
+
+      <div id="adminStats" class="stats-grid"></div>
 
     <!-- Tab Phim -->
     <section id="adminMoviesTab" class="admin-section">
-      <form id="addMovieForm" class="panel admin-form">
-        <h3 id="movieFormTitle">Thêm phim mới</h3>
-        <input type="hidden" name="movieId">
-        <div class="form-grid">
-          <label>Tên phim<input name="title" maxlength="100" required></label>
-          <label>Thể loại<input name="genre" maxlength="40" required></label>
-          <label>Thời lượng (phút)<input name="minutes" type="number" min="1" max="600" value="110" required></label>
-          <label>Phân loại
-            <select name="rating" class="input" style="margin:0">
-              <option value="P">P</option>
-              <option value="K">K</option>
-              <option value="T13" selected>T13</option>
-              <option value="T16">T16</option>
-              <option value="T18">T18</option>
-            </select>
-          </label>
-          <label>Màu poster<input name="color" type="color" value="#3B6869" style="height:40px;padding:4px"></label>
-          <label class="full">Mô tả<input name="description" maxlength="500" placeholder="Tóm tắt nội dung phim..."></label>
-        </div>
-        <div class="actions">
-          <button class="btn primary" id="movieFormSubmit" type="submit">Thêm phim</button>
-          <button class="btn hidden" id="movieFormCancel" type="button">Hủy sửa</button>
-        </div>
-      </form>
+      <div class="section-bar">
+        <h3>Danh sách phim</h3>
+        <button type="button" class="btn primary" id="openAddMovieBtn">+ Thêm phim</button>
+      </div>
       <div id="adminMovieList" class="admin-list"></div>
     </section>
 
     <!-- Tab Suất chiếu -->
     <section id="adminShowsTab" class="admin-section hidden">
-      <form id="addShowForm" class="panel admin-form">
-        <h3 id="showFormTitle">Thêm suất chiếu mới</h3>
-        <input type="hidden" name="showtimeId">
-        <div class="form-grid">
-          <label>Phim<select name="movieId" id="adminShowMovie" class="input" style="margin:0" required></select></label>
-          <label>Phòng
-            <select name="room" class="input" style="margin:0" required>
-              <option value="Phòng 01">Phòng 01</option>
-              <option value="Phòng 02">Phòng 02</option>
-              <option value="Phòng 03">Phòng 03</option>
-              <option value="Phòng 04">Phòng 04</option>
-              <option value="Phòng 05">Phòng 05</option>
-            </select>
-          </label>
-          <label>Thời gian chiếu<input name="startsAt" type="datetime-local" required></label>
-          <label>Định dạng
-            <select name="format" class="input" style="margin:0" required>
-              <option value="2D">2D</option>
-              <option value="3D">3D</option>
-              <option value="IMAX">IMAX</option>
-            </select>
-          </label>
-          <label>Số hàng ghế<input name="rows" type="number" min="1" max="15" value="6" required></label>
-          <label>Số cột ghế<input name="columns" type="number" min="1" max="20" value="8" required></label>
-        </div>
-        <div id="showEndPreview" class="muted small" style="margin-bottom:10px"></div>
-        <div class="actions">
-          <button class="btn primary" id="showFormSubmit" type="submit">Thêm suất chiếu</button>
-          <button class="btn hidden" id="showFormCancel" type="button">Hủy sửa</button>
-        </div>
-      </form>
+      <div class="section-bar">
+        <h3>Danh sách suất chiếu</h3>
+        <button type="button" class="btn primary" id="openAddShowBtn">+ Thêm suất chiếu</button>
+      </div>
       <div class="panel admin-filter">
         <label>Lọc theo ngày
           <input type="date" id="adminShowDateFilter">
@@ -190,16 +182,23 @@
       <div id="adminShowList" class="admin-list"></div>
     </section>
 
+    <!-- Tab Quản lý Phòng -->
+    <section id="adminRoomsTab" class="admin-section hidden">
+      <div class="section-bar">
+        <h3>Danh sách phòng chiếu</h3>
+        <button type="button" class="btn primary" id="openAddRoomBtn">+ Thêm phòng</button>
+      </div>
+      <div id="adminRoomList" class="admin-list"></div>
+    </section>
+
     <!-- Tab Bảng giá -->
     <section id="adminPricingTab" class="admin-section hidden">
       <form id="pricingForm" class="panel admin-form">
         <h3>Cấu hình bảng giá vé linh hoạt</h3>
         <div class="form-grid">
-          <label>Giá cơ bản (2D, Thứ 2–5, Ghế Thường)<input name="basePrice" type="number" min="10000" step="1000" required></label>
+          <label>Giá cơ bản (Thứ 2–5, Ghế Thường)<input name="basePrice" type="number" min="10000" step="1000" required></label>
           <label>Phụ thu ghế VIP (hàng giữa)<input name="vipSurcharge" type="number" min="0" step="1000" required></label>
           <label>Phụ thu ghế Đôi (hàng cuối)<input name="coupleSurcharge" type="number" min="0" step="1000" required></label>
-          <label>Phụ thu định dạng 3D<input name="surcharge3D" type="number" min="0" step="1000" required></label>
-          <label>Phụ thu định dạng IMAX<input name="surchargeIMAX" type="number" min="0" step="1000" required></label>
           <label>Phụ thu cuối tuần (Thứ 6–CN)<input name="weekendSurcharge" type="number" min="0" step="1000" required></label>
           <label>Phụ thu ngày lễ<input name="holidaySurcharge" type="number" min="0" step="1000" required></label>
           <label>Giảm giá suất sớm (&lt;10h) / muộn (&ge;22h)<input name="earlyLateDiscount" type="number" min="0" step="1000" required></label>
@@ -213,6 +212,7 @@
     <section id="adminBookingsTab" class="admin-section hidden">
       <div id="adminBookingList" class="ticket-list"></div>
     </section>
+    </div>
   </main>
 
   <footer class="foot">
@@ -220,6 +220,77 @@
     <span class="muted">Bản mô phỏng • Không thu tiền • Hủy trước giờ chiếu hơn 30 phút</span>
   </footer>
 </section>
+
+<!-- Modals Quản trị -->
+<div id="movieModal" class="modal hidden" role="dialog" aria-modal="true">
+  <form id="addMovieForm" class="modal-card admin-form">
+    <div class="modal-head">
+      <h3 id="movieFormTitle">Thêm phim mới</h3>
+      <button type="button" class="modal-close" data-close-modal="movieModal" aria-label="Đóng">&times;</button>
+    </div>
+    <input type="hidden" name="movieId">
+    <div class="form-grid">
+      <label>Tên phim<input name="title" maxlength="100" required></label>
+      <label>Thể loại<input name="genre" maxlength="40" required></label>
+      <label>Thời lượng (phút)<input name="minutes" type="number" min="1" max="600" value="110" required></label>
+      <label>Phân loại
+        <select name="rating" class="input" style="margin:0">
+          <option value="P">P</option>
+          <option value="K">K</option>
+          <option value="T13" selected>T13</option>
+          <option value="T16">T16</option>
+          <option value="T18">T18</option>
+        </select>
+      </label>
+      <label>Màu poster<input name="color" type="color" value="#3B6869" style="height:40px;padding:4px"></label>
+      <label class="full">Mô tả<input name="description" maxlength="500" placeholder="Tóm tắt nội dung phim..."></label>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="movieFormSubmit" type="submit">Thêm phim</button>
+      <button class="btn" id="movieFormCancel" type="button" data-close-modal="movieModal">Hủy</button>
+    </div>
+  </form>
+</div>
+
+<div id="showModal" class="modal hidden" role="dialog" aria-modal="true">
+  <form id="addShowForm" class="modal-card admin-form">
+    <div class="modal-head">
+      <h3 id="showFormTitle">Thêm suất chiếu mới</h3>
+      <button type="button" class="modal-close" data-close-modal="showModal" aria-label="Đóng">&times;</button>
+    </div>
+    <input type="hidden" name="showtimeId">
+    <div class="form-grid">
+      <label>Phim<select name="movieId" id="adminShowMovie" class="input" style="margin:0" required></select></label>
+      <label>Phòng
+        <select name="room" id="adminShowRoom" class="input" style="margin:0" required></select>
+      </label>
+      <label>Thời gian chiếu<input name="startsAt" type="datetime-local" required></label>
+      <label>Số hàng ghế<input name="rows" type="number" min="1" max="15" value="6" required></label>
+      <label>Số cột ghế<input name="columns" type="number" min="1" max="20" value="8" required></label>
+    </div>
+    <div id="showEndPreview" class="muted small" style="margin-bottom:12px"></div>
+    <div class="actions">
+      <button class="btn primary" id="showFormSubmit" type="submit">Thêm suất chiếu</button>
+      <button class="btn" id="showFormCancel" type="button" data-close-modal="showModal">Hủy</button>
+    </div>
+  </form>
+</div>
+
+<div id="roomModal" class="modal hidden" role="dialog" aria-modal="true">
+  <form id="addRoomForm" class="modal-card admin-form" style="max-width:420px">
+    <div class="modal-head">
+      <h3>Thêm phòng chiếu mới</h3>
+      <button type="button" class="modal-close" data-close-modal="roomModal" aria-label="Đóng">&times;</button>
+    </div>
+    <div class="form-grid">
+      <label class="full">Tên phòng mới<input name="room" id="newRoomInput" maxlength="30" placeholder="Ví dụ: Phòng 06" required></label>
+    </div>
+    <div class="actions">
+      <button class="btn primary" type="submit">Thêm phòng</button>
+      <button class="btn" type="button" data-close-modal="roomModal">Hủy</button>
+    </div>
+  </form>
+</div>
 
 <div id="toast" class="toast"></div>
 <script src="/app.js"></script>

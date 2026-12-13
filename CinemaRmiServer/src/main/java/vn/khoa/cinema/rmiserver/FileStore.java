@@ -100,6 +100,7 @@ final class FileStore implements AutoCloseable {
                             shows,
                             bookings,
                             state.pricing(),
+                            state.rooms(),
                             state.revision() + 1));
     }
 

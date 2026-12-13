@@ -13,7 +13,7 @@ const dayLabel = (key) => { const d = new Date(key + "T00:00"); return `${DAYS[d
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const state = {
-  me: null, movies: new Map(), shows: [], date: null, movieId: null, showId: null,
+  me: null, movies: new Map(), shows: [], rooms: [], date: null, movieId: null, showId: null,
   seatMap: null, selected: new Set(), requestId: null, timer: null, busy: false,
   adminTab: "movies", lastShowId: null, adminShowDate: "",
 };
@@ -200,7 +200,7 @@ function renderDetail() {
   $("mDesc").textContent = m.description;
   $("showList").innerHTML = showsOf(m.id).map((s) => `
     <button type="button" class="btn ${s.id === state.showId ? "active" : ""}" data-id="${esc(s.id)}" ${isClosed(s) ? "disabled title='Đã ngừng bán'" : ""}>
-      ${hhmm(s.startsAt)} · ${esc(s.room)} · ${esc(s.format || "2D")}</button>`).join("");
+      ${hhmm(s.startsAt)} · ${esc(s.room)}</button>`).join("");
   $("showList").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     selectShow(b.dataset.id);
     renderDetail();
@@ -272,7 +272,7 @@ function renderSeats() {
   const np = map.normalPrice ?? show.price;
   const vp = map.vipPrice ?? show.price;
   const cp = map.couplePrice ?? show.price;
-  $("showInfo").textContent = `${ddmm(show.startsAt)} • ${hhmm(show.startsAt)} / ${show.room} (${show.format || "2D"}) / Thường ${money(np)} • VIP ${money(vp)} • Đôi ${money(cp)}`;
+  $("showInfo").textContent = `${ddmm(show.startsAt)} • ${hhmm(show.startsAt)} / ${show.room} / Thường ${money(np)} • VIP ${money(vp)} • Đôi ${money(cp)}`;
   renderSummary();
 }
 
@@ -407,6 +407,7 @@ document.querySelectorAll(".btn.admin-tab").forEach((b) => b.addEventListener("c
   document.querySelectorAll(".btn.admin-tab").forEach((t) => t.classList.toggle("active", t === b));
   $("adminMoviesTab").classList.toggle("hidden", state.adminTab !== "movies");
   $("adminShowsTab").classList.toggle("hidden", state.adminTab !== "shows");
+  $("adminRoomsTab").classList.toggle("hidden", state.adminTab !== "rooms");
   $("adminPricingTab").classList.toggle("hidden", state.adminTab !== "pricing");
   $("adminBookingsTab").classList.toggle("hidden", state.adminTab !== "bookings");
   if (state.adminTab === "pricing") loadPricing();
@@ -415,7 +416,8 @@ document.querySelectorAll(".btn.admin-tab").forEach((b) => b.addEventListener("c
 
 async function loadAdmin() {
   try {
-    const [stats] = await Promise.all([api("/api/admin/stats"), loadCatalog()]);
+    const [stats, rooms] = await Promise.all([api("/api/admin/stats"), api("/api/admin/rooms"), loadCatalog()]);
+    state.rooms = rooms;
     $("adminStats").innerHTML = `
       <div class="stat-card"><div class="label">Tổng số phim</div><div class="val">${stats.movieCount}</div></div>
       <div class="stat-card"><div class="label">Suất chiếu</div><div class="val">${stats.showtimeCount}</div></div>
@@ -423,6 +425,7 @@ async function loadAdmin() {
       <div class="stat-card"><div class="label">Vé đã hủy</div><div class="val">${stats.cancelledBookingCount}</div></div>
       <div class="stat-card"><div class="label">Doanh thu</div><div class="val">${money(stats.totalRevenue)}</div></div>`;
     renderAdminMovies();
+    renderAdminRooms();
     renderAdminShows();
     updateShowEndPreview();
     if (state.adminTab === "pricing") await loadPricing();
@@ -432,6 +435,66 @@ async function loadAdmin() {
     toast(e.message, true);
   }
 }
+
+function renderAdminRooms() {
+  const prevRoom = $("adminShowRoom").value;
+  $("adminShowRoom").innerHTML = state.rooms.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join("");
+  if (state.rooms.includes(prevRoom)) $("adminShowRoom").value = prevRoom;
+
+  const nextNum = state.rooms.length + 1;
+  $("newRoomInput").value = `Phòng ${pad(nextNum)}`;
+
+  $("adminRoomList").innerHTML = state.rooms.map((r) => {
+    const showCount = state.shows.filter((s) => s.room === r).length;
+    return `<div class="admin-item">
+      <div>
+        <b>${esc(r)}</b>
+        <div class="muted small">${showCount} suất chiếu đang dùng phòng này</div>
+      </div>
+      <button type="button" class="btn danger" data-del-room="${esc(r)}">Xóa phòng</button>
+    </div>`;
+  }).join("");
+
+  $("adminRoomList").querySelectorAll("[data-del-room]").forEach((btn) => btn.addEventListener("click", async () => {
+    if (!confirm(`Xóa "${btn.dataset.delRoom}"?`)) return;
+    btn.disabled = true;
+    try {
+      await api("/api/admin/rooms/delete", { room: btn.dataset.delRoom });
+      toast(`Đã xóa ${btn.dataset.delRoom}.`);
+      await refreshAfterAdminChange();
+    } catch (e) {
+      toast(e.message, true);
+      btn.disabled = false;
+    }
+  }));
+}
+
+function openModal(id) {
+  $(id).classList.remove("hidden");
+}
+function closeModal(id) {
+  $(id).classList.add("hidden");
+}
+document.querySelectorAll("[data-close-modal]").forEach((btn) =>
+  btn.addEventListener("click", () => closeModal(btn.dataset.closeModal)));
+document.querySelectorAll(".modal").forEach((m) =>
+  m.addEventListener("click", (e) => { if (e.target === m) closeModal(m.id); }));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelectorAll(".modal:not(.hidden)").forEach((m) => closeModal(m.id));
+});
+
+$("openAddMovieBtn").addEventListener("click", () => {
+  resetMovieForm();
+  openModal("movieModal");
+});
+$("openAddShowBtn").addEventListener("click", () => {
+  resetShowForm();
+  openModal("showModal");
+});
+$("openAddRoomBtn").addEventListener("click", () => {
+  $("newRoomInput").value = `Phòng ${pad(state.rooms.length + 1)}`;
+  openModal("roomModal");
+});
 
 function renderAdminMovies() {
   const movies = [...state.movies.values()];
@@ -463,8 +526,7 @@ function renderAdminMovies() {
     f.description.value = m.description || "";
     $("movieFormTitle").textContent = `Sửa phim (${m.id})`;
     $("movieFormSubmit").textContent = "Lưu thay đổi";
-    $("movieFormCancel").classList.remove("hidden");
-    f.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    openModal("movieModal");
   }));
   $("adminMovieList").querySelectorAll("[data-del-movie]").forEach((btn) => btn.addEventListener("click", async () => {
     if (!confirm(`Xóa phim ${btn.dataset.delMovie}?`)) return;
@@ -495,7 +557,7 @@ function renderAdminShows() {
     const endStr = calcEndTimeStr(s.startsAt, m ? m.minutes : 120);
     return `<div class="admin-item ${isNew ? "highlight" : ""}">
       <div>
-        <b>${esc(m ? m.title : s.movieId)}</b> <span class="badge">${esc(s.format || "2D")}</span> ${isNew ? `<span class="badge">Mới</span>` : ""} <span class="muted small">(${esc(s.id)})</span>
+        <b>${esc(m ? m.title : s.movieId)}</b> ${isNew ? `<span class="badge">Mới</span>` : ""} <span class="muted small">(${esc(s.id)})</span>
         <div class="muted small">${dayLabel(dateKey(s.startsAt))} • ${hhmm(s.startsAt)}–${endStr} • ${esc(s.room)} • ${s.rows}x${s.columns} ghế • Giá Thường ${money(s.price)}</div>
       </div>
       <div class="actions">
@@ -512,14 +574,12 @@ function renderAdminShows() {
     f.movieId.value = s.movieId;
     f.room.value = s.room;
     f.startsAt.value = s.startsAt.slice(0, 16);
-    f.format.value = s.format || "2D";
     f.rows.value = s.rows;
     f.columns.value = s.columns;
     updateShowEndPreview();
     $("showFormTitle").textContent = `Sửa suất chiếu (${s.id})`;
     $("showFormSubmit").textContent = "Lưu thay đổi";
-    $("showFormCancel").classList.remove("hidden");
-    f.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    openModal("showModal");
   }));
   $("adminShowList").querySelectorAll("[data-del-show]").forEach((btn) => btn.addEventListener("click", async () => {
     if (!confirm(`Xóa suất chiếu ${btn.dataset.delShow}?`)) return;
@@ -584,7 +644,6 @@ function resetMovieForm() {
   f.movieId.value = "";
   $("movieFormTitle").textContent = "Thêm phim mới";
   $("movieFormSubmit").textContent = "Thêm phim";
-  $("movieFormCancel").classList.add("hidden");
 }
 
 function resetShowForm() {
@@ -593,7 +652,6 @@ function resetShowForm() {
   f.showtimeId.value = "";
   $("showFormTitle").textContent = "Thêm suất chiếu mới";
   $("showFormSubmit").textContent = "Thêm suất chiếu";
-  $("showFormCancel").classList.add("hidden");
   updateShowEndPreview();
 }
 
@@ -604,8 +662,6 @@ async function loadPricing() {
     f.basePrice.value = p.basePrice;
     f.vipSurcharge.value = p.vipSurcharge;
     f.coupleSurcharge.value = p.coupleSurcharge;
-    f.surcharge3D.value = p.surcharge3D;
-    f.surchargeIMAX.value = p.surchargeIMAX;
     f.weekendSurcharge.value = p.weekendSurcharge;
     f.holidaySurcharge.value = p.holidaySurcharge;
     f.earlyLateDiscount.value = p.earlyLateDiscount;
@@ -617,6 +673,23 @@ async function loadPricing() {
 
 $("addShowForm").movieId.addEventListener("change", updateShowEndPreview);
 $("addShowForm").startsAt.addEventListener("input", updateShowEndPreview);
+
+$("addRoomForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(e.target));
+    await api("/api/admin/rooms/add", data);
+    closeModal("roomModal");
+    toast(`Đã thêm ${data.room.trim()}.`);
+    await refreshAfterAdminChange();
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 $("pricingForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -656,6 +729,7 @@ $("addMovieForm").addEventListener("submit", async (e) => {
     const isEdit = Boolean(data.movieId);
     await api(isEdit ? "/api/admin/movies/update" : "/api/admin/movies/add", data);
     resetMovieForm();
+    closeModal("movieModal");
     toast(isEdit ? "Đã cập nhật phim." : "Đã thêm phim mới.");
     await refreshAfterAdminChange();
   } catch (err) {
@@ -679,6 +753,7 @@ $("addShowForm").addEventListener("submit", async (e) => {
       $("adminShowDateFilter").value = state.adminShowDate;
     }
     resetShowForm();
+    closeModal("showModal");
     toast(isEdit ? "Đã cập nhật suất chiếu." : "Đã thêm suất chiếu.");
     await refreshAfterAdminChange();
   } catch (err) {
