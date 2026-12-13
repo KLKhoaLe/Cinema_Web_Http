@@ -12,7 +12,6 @@ public final class Models {
     public static final int CLEANUP_MINUTES = 15;
     public static final List<String> ROOMS =
             List.of("Phòng 01", "Phòng 02", "Phòng 03", "Phòng 04", "Phòng 05");
-    public static final List<String> FORMATS = List.of("2D", "3D", "IMAX");
 
     public enum SeatType {
         NORMAL,
@@ -37,8 +36,7 @@ public final class Models {
             LocalDateTime startsAt,
             int rows,
             int columns,
-            long price,
-            String format)
+            long price)
             implements Serializable {
         public LocalDateTime endsAt(int movieMinutes) {
             return startsAt.plusMinutes(movieMinutes + CLEANUP_MINUTES);
@@ -58,8 +56,6 @@ public final class Models {
             long basePrice,
             long vipSurcharge,
             long coupleSurcharge,
-            long surcharge3D,
-            long surchargeIMAX,
             long weekendSurcharge,
             long holidaySurcharge,
             long earlyLateDiscount,
@@ -74,8 +70,6 @@ public final class Models {
                     75000,
                     20000,
                     45000,
-                    30000,
-                    60000,
                     15000,
                     25000,
                     10000,
@@ -88,8 +82,6 @@ public final class Models {
 
         public long showNormalPrice(Showtime show) {
             long p = basePrice;
-            if ("3D".equals(show.format())) p += surcharge3D;
-            else if ("IMAX".equals(show.format())) p += surchargeIMAX;
 
             LocalDate date = show.startsAt().toLocalDate();
             if (holidays.contains(date)) {

@@ -443,29 +443,23 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
         log("ADMIN_DELETE_MOVIE " + movieId + " by=" + admin.username());
     }
 
-    private record ValidShowInput(String room, String format) {}
-
-    private ValidShowInput validateShowtimeInput(
+    private String validateShowtimeInput(
             String movieId,
             String room,
             LocalDateTime startsAt,
             int rows,
-            int columns,
-            String format)
+            int columns)
             throws CinemaException {
         if (movieId == null || movieId.isBlank())
             throw error("VALIDATION", "Vui lòng chọn phim.");
         String cleanRoom = room == null ? "" : room.trim();
-        if (!Models.ROOMS.contains(cleanRoom))
-            throw error("VALIDATION", "Phòng chiếu cố định từ Phòng 01 đến Phòng 05.");
+        if (cleanRoom.isEmpty() || cleanRoom.length() > 30)
+            throw error("VALIDATION", "Tên phòng cần từ 1 đến 30 ký tự.");
         if (startsAt == null)
             throw error("VALIDATION", "Thời gian chiếu không hợp lệ.");
         if (rows < 1 || rows > 15 || columns < 1 || columns > 20)
             throw error("VALIDATION", "Số hàng (1–15) và số cột (1–20) không hợp lệ.");
-        String cleanFormat = format == null ? "2D" : format.trim().toUpperCase(Locale.ROOT);
-        if (!Models.FORMATS.contains(cleanFormat))
-            throw error("VALIDATION", "Định dạng chiếu phải là 2D, 3D hoặc IMAX.");
-        return new ValidShowInput(cleanRoom, cleanFormat);
+        return cleanRoom;
     }
 
     private void checkRoomOverlap(
@@ -511,29 +505,34 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
             String room,
             LocalDateTime startsAt,
             int rows,
-            int columns,
-            String format)
+            int columns)
             throws CinemaException {
         User admin = requireAdmin(token);
-        ValidShowInput in = validateShowtimeInput(movieId, room, startsAt, rows, columns, format);
+        String cleanRoom = validateShowtimeInput(movieId, room, startsAt, rows, columns);
         Showtime created;
         synchronized (store) {
             State current = store.current();
+            String matchedRoom =
+                    current.rooms().stream()
+                            .filter(r -> r.equalsIgnoreCase(cleanRoom))
+                            .findFirst()
+                            .orElseThrow(
+                                    () -> error("VALIDATION", "Phòng chiếu không tồn tại trong danh sách phòng."));
             Movie movie = current.movies().get(movieId);
             if (movie == null)
                 throw error("NOT_FOUND", "Không tìm thấy phim đã chọn.");
-            checkRoomOverlap(current, null, in.room(), startsAt, movie.minutes());
+            checkRoomOverlap(current, null, matchedRoom, startsAt, movie.minutes());
             String id =
                     startsAt.toLocalDate()
                             + "-"
-                            + in.room().replaceAll("[^A-Za-z0-9]", "")
+                            + matchedRoom.replaceAll("[^A-Za-z0-9]", "")
                             + "-"
                             + String.format("%02d%02d", startsAt.getHour(), startsAt.getMinute());
             if (current.shows().containsKey(id))
                 id = id + "-" + UUID.randomUUID().toString().substring(0, 4);
-            Showtime draft = new Showtime(id, movieId, in.room(), startsAt, rows, columns, 0, in.format());
+            Showtime draft = new Showtime(id, movieId, matchedRoom, startsAt, rows, columns, 0);
             long price = current.pricing().showNormalPrice(draft);
-            created = new Showtime(id, movieId, in.room(), startsAt, rows, columns, price, in.format());
+            created = new Showtime(id, movieId, matchedRoom, startsAt, rows, columns, price);
             Map<String, Showtime> shows = new LinkedHashMap<>(current.shows());
             shows.put(id, created);
             save(current.withShows(shows));
@@ -550,22 +549,27 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
             String room,
             LocalDateTime startsAt,
             int rows,
-            int columns,
-            String format)
+            int columns)
             throws CinemaException {
         User admin = requireAdmin(token);
         if (showtimeId == null || showtimeId.isBlank())
             throw error("VALIDATION", "Thiếu mã suất chiếu.");
-        ValidShowInput in = validateShowtimeInput(movieId, room, startsAt, rows, columns, format);
+        String cleanRoom = validateShowtimeInput(movieId, room, startsAt, rows, columns);
         Showtime updated;
         synchronized (store) {
             State current = store.current();
             if (!current.shows().containsKey(showtimeId))
                 throw error("NOT_FOUND", "Không tìm thấy suất chiếu.");
+            String matchedRoom =
+                    current.rooms().stream()
+                            .filter(r -> r.equalsIgnoreCase(cleanRoom))
+                            .findFirst()
+                            .orElseThrow(
+                                    () -> error("VALIDATION", "Phòng chiếu không tồn tại trong danh sách phòng."));
             Movie movie = current.movies().get(movieId);
             if (movie == null)
                 throw error("NOT_FOUND", "Không tìm thấy phim đã chọn.");
-            checkRoomOverlap(current, showtimeId, in.room(), startsAt, movie.minutes());
+            checkRoomOverlap(current, showtimeId, matchedRoom, startsAt, movie.minutes());
 
             Set<String> validSeats = new HashSet<>();
             for (int r = 0; r < rows; r++)
@@ -578,11 +582,11 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
                         "Không thể thu nhỏ phòng chiếu vì đã có ghế được đặt ngoài kích thước mới.");
 
             Showtime draft =
-                    new Showtime(showtimeId, movieId, in.room(), startsAt, rows, columns, 0, in.format());
+                    new Showtime(showtimeId, movieId, matchedRoom, startsAt, rows, columns, 0);
             long price = current.pricing().showNormalPrice(draft);
             updated =
                     new Showtime(
-                            showtimeId, movieId, in.room(), startsAt, rows, columns, price, in.format());
+                            showtimeId, movieId, matchedRoom, startsAt, rows, columns, price);
             Map<String, Showtime> shows = new LinkedHashMap<>(current.shows());
             shows.put(showtimeId, updated);
             save(current.withShows(shows));
@@ -629,8 +633,6 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
             throw error("VALIDATION", "Giá vé cơ bản phải từ 10.000 đến 10.000.000 đ.");
         if (config.vipSurcharge() < 0
                 || config.coupleSurcharge() < 0
-                || config.surcharge3D() < 0
-                || config.surchargeIMAX() < 0
                 || config.weekendSurcharge() < 0
                 || config.holidaySurcharge() < 0
                 || config.earlyLateDiscount() < 0)
@@ -650,8 +652,7 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
                                 s.startsAt(),
                                 s.rows(),
                                 s.columns(),
-                                newPrice,
-                                s.format()));
+                                newPrice));
             }
             State next =
                     new State(
@@ -660,11 +661,69 @@ public final class CinemaServiceImpl implements CinemaService, AutoCloseable {
                             updatedShows,
                             current.bookings(),
                             config,
+                            current.rooms(),
                             current.revision() + 1);
             save(next);
         }
         log("ADMIN_UPDATE_PRICING by=" + admin.username());
         return config;
+    }
+
+    @Override
+    public List<String> rooms(String token) throws CinemaException {
+        user(token);
+        synchronized (store) {
+            return store.current().rooms();
+        }
+    }
+
+    @Override
+    public List<String> addRoom(String token, String roomName) throws CinemaException {
+        User admin = requireAdmin(token);
+        String clean = roomName == null ? "" : roomName.trim();
+        if (clean.isEmpty() || clean.length() > 30)
+            throw error("VALIDATION", "Tên phòng cần từ 1 đến 30 ký tự.");
+        List<String> updated;
+        synchronized (store) {
+            State current = store.current();
+            boolean exists = current.rooms().stream().anyMatch(r -> r.equalsIgnoreCase(clean));
+            if (exists) throw error("CONFLICT", "Phòng \"" + clean + "\" đã tồn tại.");
+            updated = new ArrayList<>(current.rooms());
+            updated.add(clean);
+            save(current.withRooms(updated));
+        }
+        log("ADMIN_ADD_ROOM " + clean + " by=" + admin.username());
+        return updated;
+    }
+
+    @Override
+    public List<String> deleteRoom(String token, String roomName) throws CinemaException {
+        User admin = requireAdmin(token);
+        String clean = roomName == null ? "" : roomName.trim();
+        if (clean.isEmpty()) throw error("VALIDATION", "Thiếu tên phòng.");
+        List<String> updated;
+        synchronized (store) {
+            State current = store.current();
+            String target =
+                    current.rooms().stream()
+                            .filter(r -> r.equalsIgnoreCase(clean))
+                            .findFirst()
+                            .orElseThrow(() -> error("NOT_FOUND", "Không tìm thấy phòng."));
+            if (current.rooms().size() <= 1)
+                throw error("IN_USE", "Phải giữ lại ít nhất 1 phòng chiếu.");
+            boolean inUse =
+                    current.shows().values().stream()
+                            .anyMatch(s -> s.room().equalsIgnoreCase(target));
+            if (inUse)
+                throw error(
+                        "IN_USE",
+                        "Không thể xóa \"" + target + "\" vì đang có suất chiếu sử dụng phòng này.");
+            updated = new ArrayList<>(current.rooms());
+            updated.remove(target);
+            save(current.withRooms(updated));
+        }
+        log("ADMIN_DELETE_ROOM " + clean + " by=" + admin.username());
+        return updated;
     }
 
     @Override

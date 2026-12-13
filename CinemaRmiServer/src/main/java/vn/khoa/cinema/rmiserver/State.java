@@ -12,6 +12,7 @@ record State(
         Map<String, Showtime> shows,
         Map<String, Booking> bookings,
         PricingConfig pricing,
+        List<String> rooms,
         long revision)
         implements Serializable {
     State {
@@ -20,25 +21,30 @@ record State(
         shows = Map.copyOf(shows);
         bookings = Map.copyOf(bookings);
         pricing = pricing == null ? PricingConfig.defaultConfig() : pricing;
+        rooms = (rooms == null || rooms.isEmpty()) ? vn.khoa.cinema.common.Models.ROOMS : List.copyOf(rooms);
     }
 
     State withUsers(Map<String, User> updated) {
-        return new State(updated, movies, shows, bookings, pricing, revision);
+        return new State(updated, movies, shows, bookings, pricing, rooms, revision);
     }
 
     State withMovies(Map<String, Movie> updated) {
-        return new State(users, updated, shows, bookings, pricing, revision + 1);
+        return new State(users, updated, shows, bookings, pricing, rooms, revision + 1);
     }
 
     State withShows(Map<String, Showtime> updated) {
-        return new State(users, movies, updated, bookings, pricing, revision + 1);
+        return new State(users, movies, updated, bookings, pricing, rooms, revision + 1);
     }
 
     State withBookings(Map<String, Booking> updated) {
-        return new State(users, movies, shows, updated, pricing, revision + 1);
+        return new State(users, movies, shows, updated, pricing, rooms, revision + 1);
     }
 
     State withPricing(PricingConfig updated) {
-        return new State(users, movies, shows, bookings, updated, revision + 1);
+        return new State(users, movies, shows, bookings, updated, rooms, revision + 1);
+    }
+
+    State withRooms(List<String> updated) {
+        return new State(users, movies, shows, bookings, pricing, updated, revision + 1);
     }
 }

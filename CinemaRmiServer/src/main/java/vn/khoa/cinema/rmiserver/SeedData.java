@@ -85,7 +85,7 @@ final class SeedData {
             Booking demo = demoBooking(show, pricing, first.atStartOfDay());
             bookings.put(demo.id(), demo);
         }
-        return new State(users, movies, shows, bookings, pricing, 1);
+        return new State(users, movies, shows, bookings, pricing, vn.khoa.cinema.common.Models.ROOMS, 1);
     }
 
     /** Số ngày lịch chiếu luôn có sẵn tính từ hôm nay. */
@@ -113,8 +113,6 @@ final class SeedData {
                 if (!weekend && room == 3 && slot == 0) continue;
                 String id = date + "-P" + room + "-" + slot;
                 String movieId = today.get((room * HOURS.length + slot + e) % count);
-                String format =
-                        room == 3 && slot >= 2 ? "IMAX" : (room == 2 && slot == 1 ? "3D" : "2D");
                 Showtime draft =
                         new Showtime(
                                 id,
@@ -123,8 +121,7 @@ final class SeedData {
                                 date.atTime(HOURS[slot], 0),
                                 6,
                                 8,
-                                0,
-                                format);
+                                0);
                 shows.put(
                         id,
                         new Showtime(
@@ -134,8 +131,7 @@ final class SeedData {
                                 draft.startsAt(),
                                 draft.rows(),
                                 draft.columns(),
-                                pricing.showNormalPrice(draft),
-                                draft.format()));
+                                pricing.showNormalPrice(draft)));
             }
         return shows;
     }

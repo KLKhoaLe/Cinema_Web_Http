@@ -129,8 +129,7 @@ final class ApiHandler implements HttpHandler {
                                                             p.get("room"),
                                                             startsAt,
                                                             rows,
-                                                            cols,
-                                                            p.get("format"))));
+                                                            cols)));
                         }
                         case "POST /api/admin/showtimes/update" -> {
                             LocalDateTime startsAt = parseDateTime(p.get("startsAt"));
@@ -146,8 +145,7 @@ final class ApiHandler implements HttpHandler {
                                                             p.get("room"),
                                                             startsAt,
                                                             rows,
-                                                            cols,
-                                                            p.get("format"))));
+                                                            cols)));
                         }
                         case "GET /api/admin/pricing" ->
                                 Json.pricing(rmi.call(r -> r.pricingConfig(token)));
@@ -157,8 +155,6 @@ final class ApiHandler implements HttpHandler {
                                             parseLong(p.get("basePrice"), "Giá cơ bản không hợp lệ."),
                                             parseLong(p.get("vipSurcharge"), "Phụ thu VIP không hợp lệ."),
                                             parseLong(p.get("coupleSurcharge"), "Phụ thu ghế đôi không hợp lệ."),
-                                            parseLong(p.get("surcharge3D"), "Phụ thu 3D không hợp lệ."),
-                                            parseLong(p.get("surchargeIMAX"), "Phụ thu IMAX không hợp lệ."),
                                             parseLong(p.get("weekendSurcharge"), "Phụ thu cuối tuần không hợp lệ."),
                                             parseLong(p.get("holidaySurcharge"), "Phụ thu ngày lễ không hợp lệ."),
                                             parseLong(p.get("earlyLateDiscount"), "Giảm giá suất sớm/muộn không hợp lệ."),
@@ -173,6 +169,12 @@ final class ApiHandler implements HttpHandler {
                                     });
                             yield Json.obj("ok", true);
                         }
+                        case "GET /api/admin/rooms" ->
+                                rmi.call(r -> r.rooms(token));
+                        case "POST /api/admin/rooms/add" ->
+                                rmi.call(r -> r.addRoom(token, p.get("room")));
+                        case "POST /api/admin/rooms/delete" ->
+                                rmi.call(r -> r.deleteRoom(token, p.get("room")));
                         case "GET /api/admin/bookings" ->
                                 rmi.call(r -> r.allBookings(token)).stream().map(Json::booking).toList();
                         case "POST /api/admin/bookings/cancel" ->

@@ -37,7 +37,7 @@ final class Json {
         return obj(
                 "id", s.id(), "movieId", s.movieId(), "room", s.room(),
                 "startsAt", s.startsAt().toString(), "rows", s.rows(), "columns", s.columns(),
-                "price", s.price(), "format", s.format());
+                "price", s.price());
     }
 
     static Object seatMap(SeatMap m) {
@@ -52,8 +52,6 @@ final class Json {
                 "basePrice", p.basePrice(),
                 "vipSurcharge", p.vipSurcharge(),
                 "coupleSurcharge", p.coupleSurcharge(),
-                "surcharge3D", p.surcharge3D(),
-                "surchargeIMAX", p.surchargeIMAX(),
                 "weekendSurcharge", p.weekendSurcharge(),
                 "holidaySurcharge", p.holidaySurcharge(),
                 "earlyLateDiscount", p.earlyLateDiscount(),
